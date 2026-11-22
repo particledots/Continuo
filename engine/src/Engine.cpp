@@ -8,8 +8,9 @@ namespace continuo
 {
     int inputMask (const Settings& s)
     {
-        const int scaleIndex = clampInt (s.scale, 0, kNumScales);
-        return scaleIndex == 0 ? modeMask (s.mode) : scaleMask (scaleIndex);
+        // The Scale menu is for Quantise only: in Perform mode (and with Scale Off) it is the mode's own notes.
+        const int scaleIndex = s.playMode == 0 ? clampInt (s.scale, 0, kNumScales) : 0;
+        return scaleIndex == 0 ? modeMask (clampInt (s.mode, 0, kNumModes - 1)) : scaleMask (scaleIndex);
     }
 
     static int foldIntoRange (int p)
@@ -43,18 +44,24 @@ namespace continuo
             c.borrowedFrom = borrowedFrom (mode, pc);
         }
 
-        int iv[3];
-        if (c.quality < kNumBuiltIn)
-            for (int i = 0; i < 3; ++i) iv[i] = kQualityIntervals[c.quality][i];
-        else
-            for (int i = 0; i < 3; ++i) iv[i] = clampInt (s.user[c.quality - kNumBuiltIn][i], 0, 11);
-
-        int tones[4] = { n, n + iv[0], n + iv[1], n + iv[2] };
+        // The chord's notes above the root. A user chord's slot set to 0 is empty (no note): the editor picks up to
+        // three notes above the root and leaves the rest at 0. Each slot keeps its voice (3, 5, 7) for the switches.
+        int tones[4] = { n, 0, 0, 0 };
         int voice[4] = { 0, 1, 2, 3 };
-        invertAndVoice (tones, voice, s.inversion, s.voicing);
+        int count = 1;
+        for (int i = 0; i < 3; ++i)
+        {
+            const int iv = c.quality < kNumBuiltIn ? kQualityIntervals[c.quality][i]
+                                                   : clampInt (s.user[c.quality - kNumBuiltIn][i], 0, 11);
+            if (iv == 0) continue;
+            tones[count] = n + iv;
+            voice[count] = i + 1;
+            ++count;
+        }
+        invertAndVoice (tones, voice, count, s.inversion, s.voicing);
 
         const int shift = clampInt (s.chordShift, -24, 24);
-        for (int i = 0; i < 4; ++i)
+        for (int i = 0; i < count; ++i)
         {
             if (! s.voiceOn[voice[i]]) continue;
             c.pitch[c.count] = foldIntoRange (tones[i] + shift);

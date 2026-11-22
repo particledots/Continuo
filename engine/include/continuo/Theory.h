@@ -62,6 +62,10 @@ namespace continuo
     // `tones` are four pitches in close root position, ascending; `voice` says which chord tone each is (0 R, 1 3rd,
     // 2 5th, 3 7th). Both arrays are rearranged in place, kept sorted from low to high.
     void invertAndVoice (int tones[4], int voice[4], int inversion, int voicing);
+    // The same for a chord of `count` notes (1..4; a user chord with fewer than three notes picked). Each inversion
+    // step still moves the lowest note up an octave. Drops count from the top: drop 2 needs at least 2 notes, drop 3
+    // at least 3, the "4" of Spread at least 4; a drop that has no note to move is left out.
+    void invertAndVoice (int tones[4], int voice[4], int count, int inversion, int voicing);
 
     // Note spelling for a key and mode. The mode's seven notes each get their own letter (so G harmonic minor has
     // F#, D Dorian #4 has G#); the tonic is spelled whichever way needs fewer accidentals (Db rather than C#; F# on a

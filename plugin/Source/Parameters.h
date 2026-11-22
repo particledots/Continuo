@@ -24,14 +24,19 @@ namespace CoParams
     inline constexpr const char* playMode   = "playMode";     // Quantise / Perform
     inline constexpr const char* scale      = "scale";        // Off + 28 scales
     extern const char* const voiceIds[4];                     // voiceR, voice3, voice5, voice7
-    extern const char* const userIds[continuo::kNumUser][3];  // user1a .. user4c: semitones above the root
+    extern const char* const userIds[continuo::kNumUser][3];  // user1a .. user4c: semitones above the root (0 = empty)
 
     extern const juce::StringArray inversionNames;            // Root, 1st, 2nd, 3rd
     extern const juce::StringArray voicingNames;              // Close, Drop 2, Drop 3, Spread
 
     juce::AudioProcessorValueTreeState::ParameterLayout createLayout();
 
-    // The current values, for the engine. Milestone-2 controls are read but replaced by their defaults until
-    // milestone 2 (the engine already supports them; the panel shows them dimmed).
+    // The current values, for the engine. With milestone2Live false (0.1.0) the milestone-2 controls were replaced by
+    // their defaults; from 0.2.0 everything is live.
     continuo::Settings read (const juce::AudioProcessorValueTreeState& apvts, bool milestone2Live);
+
+    // The user chord editor's rule: switch one note (1..11 semitones above the root) of a user chord on or off. The
+    // chord keeps up to three notes, stored low to high in slots a, b, c, with empty slots (0) last. With three notes
+    // already on, switching on another does nothing (returns false). Pure function: tested without the panel.
+    bool toggleUserNote (int slots[3], int semitones);
 }

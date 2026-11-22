@@ -1,5 +1,22 @@
 # Changelog
 
+## 0.2.0 — milestone 2 (built 2026-11-21, waiting for the Logic test)
+
+- Milestone 2's controls are live; the bottom block of the panel is no longer dimmed or tagged. Nothing else on the
+  panel changed, and no control was renamed, reordered, re-ranged or removed (golden list identical to 0.1.0).
+- Play mode: Quantise / Perform. Perform uses the notes as played; notes outside the mode get the borrowed chord.
+- Scale (Off + 28 scales): what Quantise snaps to and Scale steps count; chords still come from the 14 modes. No
+  effect in Perform (dimmed there, labelled "used in Quantise"); in Perform, Scale steps count notes of the mode.
+- Voices R / 3 / 5 / 7: switched-off voices are left out after inversion and voicing. All four off: a key plays
+  nothing and its release sends nothing.
+- User chord editor: tabs 1-4 and a 12-key strip; up to three notes above the root, kept low to high (voices 3, 5, 7).
+  Choosing User 1-4 in the Quality menu opens that slot.
+- Engine: a user-chord note of 0 is an empty slot (in 0.1.0 it doubled the root; only reachable by automation then);
+  chords of fewer than four notes are inverted and voiced (drops with no note to move are left out).
+- Checks: golden control list and saved state for 0.2.0 added; 0.1.0's still restore. Engine test 7,570,047 checks;
+  plugin-layer check 325 checks, including milestone 2 through the plugin, the editor rule, clicks on the panel and a
+  third stuck-note fuzz that mostly moves milestone 2's controls.
+
 ## 0.1.0 — milestone 1 (built and tested in Logic 2026-11-21)
 
 - Logic test result (Bryn, both Macs: M4 Mac mini, macOS Tahoe, Logic 11.2.2; Intel Mac, macOS 12.7.8, Logic 10.7.8):

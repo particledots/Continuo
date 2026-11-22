@@ -1,0 +1,30 @@
+<?xml version="1.0" encoding="UTF-8"?>
+
+<Continuo pluginVersion="0.2.0">
+  <PARAM id="chord" value="1.0"/>
+  <PARAM id="chordShift" value="13.0"/>
+  <PARAM id="inversion" value="2.0"/>
+  <PARAM id="key" value="2.0"/>
+  <PARAM id="mode" value="7.0"/>
+  <PARAM id="playMode" value="1.0"/>
+  <PARAM id="quality" value="6.0"/>
+  <PARAM id="scale" value="18.0"/>
+  <PARAM id="scaleSteps" value="-11.0"/>
+  <PARAM id="user1a" value="0.0"/>
+  <PARAM id="user1b" value="5.0"/>
+  <PARAM id="user1c" value="11.0"/>
+  <PARAM id="user2a" value="3.0"/>
+  <PARAM id="user2b" value="8.0"/>
+  <PARAM id="user2c" value="1.0"/>
+  <PARAM id="user3a" value="6.0"/>
+  <PARAM id="user3b" value="11.0"/>
+  <PARAM id="user3c" value="4.0"/>
+  <PARAM id="user4a" value="9.0"/>
+  <PARAM id="user4b" value="2.0"/>
+  <PARAM id="user4c" value="7.0"/>
+  <PARAM id="voice3" value="0.0"/>
+  <PARAM id="voice5" value="0.0"/>
+  <PARAM id="voice7" value="0.0"/>
+  <PARAM id="voiceR" value="0.0"/>
+  <PARAM id="voicing" value="3.0"/>
+</Continuo>

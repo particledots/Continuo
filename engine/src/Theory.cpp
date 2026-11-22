@@ -191,9 +191,9 @@ namespace continuo
 
     // ---------------------------------------------------------------------------------------------- voicing
 
-    static void sortByPitch (int tones[4], int voice[4])
+    static void sortByPitch (int tones[4], int voice[4], int count)
     {
-        for (int i = 1; i < 4; ++i)   // insertion sort: stable, so equal pitches keep their order
+        for (int i = 1; i < count; ++i)   // insertion sort: stable, so equal pitches keep their order
         {
             const int t = tones[i], v = voice[i];
             int j = i - 1;
@@ -204,22 +204,29 @@ namespace continuo
 
     void invertAndVoice (int tones[4], int voice[4], int inversion, int voicing)
     {
-        sortByPitch (tones, voice);
+        invertAndVoice (tones, voice, 4, inversion, voicing);
+    }
+
+    void invertAndVoice (int tones[4], int voice[4], int count, int inversion, int voicing)
+    {
+        count = clampInt (count, 1, 4);
+        sortByPitch (tones, voice, count);
         inversion = clampInt (inversion, 0, 3);
         for (int i = 0; i < inversion; ++i)   // the lowest note moves up an octave, once per inversion
         {
             tones[0] += 12;
-            sortByPitch (tones, voice);
+            sortByPitch (tones, voice, count);
         }
-        // Indices from the bottom: [0] lowest .. [3] highest. "Drop 2" = the second note from the top.
+        // Counted from the top: [count-1] highest. "Drop 2" = the second note from the top.
+        auto drop = [&] (int fromTop) { const int i = count - fromTop; if (i >= 0) tones[i] -= 12; };
         switch (clampInt (voicing, 0, 3))
         {
-            case 1: tones[2] -= 12; break;                    // drop 2
-            case 2: tones[1] -= 12; break;                    // drop 3
-            case 3: tones[2] -= 12; tones[0] -= 12; break;    // spread = drop 2 and 4
-            default: break;                                   // close
+            case 1: drop (2); break;              // drop 2
+            case 2: drop (3); break;              // drop 3
+            case 3: drop (2); drop (4); break;    // spread = drop 2 and 4
+            default: break;                       // close
         }
-        sortByPitch (tones, voice);
+        sortByPitch (tones, voice, count);
     }
 
     // ---------------------------------------------------------------------------------------------- names

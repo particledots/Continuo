@@ -106,6 +106,72 @@ void Chip::paint (juce::Graphics& g)
 
 void Chip::mouseDown (const juce::MouseEvent&) { setIndex (param, param.getValue() >= 0.5f ? 0 : 1); repaint(); }
 
+// ================================================================================================ UserChords
+
+void UserChords::current (int out[3]) const
+{
+    for (int t = 0; t < 3; ++t)
+        out[t] = juce::roundToInt (apvts.getRawParameterValue (CoParams::userIds[slot][t])->load());
+}
+
+bool UserChords::refresh()
+{
+    int now[3];
+    current (now);
+    return now[0] != shown[0] || now[1] != shown[1] || now[2] != shown[2];
+}
+
+bool UserChords::clickKey (int semitones)
+{
+    int before[3], after[3];
+    current (before);
+    std::memcpy (after, before, sizeof (after));
+    if (! CoParams::toggleUserNote (after, semitones)) return false;
+    for (int t = 0; t < 3; ++t)
+        if (after[t] != before[t])
+            setIndex (*apvts.getParameter (CoParams::userIds[slot][t]), after[t]);
+    repaint();
+    return true;
+}
+
+void UserChords::mouseDown (const juce::MouseEvent& e)
+{
+    const auto p = e.position;
+    for (int u = 0; u < 4; ++u)
+        if (juce::Rectangle<float> ((float) (u * 26), (float) tabY, 22.0f, 18.0f).contains (p)) { setSlot (u); return; }
+    if (p.y >= (float) keyY && p.y < (float) (keyY + keyH))
+    {
+        const int pc = (int) (p.x / (float) keyStep);
+        if (pc >= 1 && pc <= 11) clickKey (pc);
+    }
+}
+
+void UserChords::paint (juce::Graphics& g)
+{
+    current (shown);
+    for (int u = 0; u < 4; ++u)
+    {
+        const juce::Rectangle<float> t ((float) (u * 26), (float) tabY, 22.0f, 18.0f);
+        g.setColour (u == slot ? text() : control());
+        g.fillRoundedRectangle (t, 4.0f);
+        g.setColour (u == slot ? panel() : text());
+        g.setFont (font (11.0f));
+        g.drawText (juce::String (u + 1), t, juce::Justification::centred);
+    }
+    static const bool black[12] = { false, true, false, true, false, false, true, false, true, false, true, false };
+    int picked = 0;
+    for (int t = 0; t < 3; ++t) picked += shown[t] != 0 ? 1 : 0;
+    for (int pc = 0; pc < 12; ++pc)
+    {
+        juce::Colour c = black[pc] ? control() : text();
+        for (int t = 2; t >= 0; --t) if (shown[t] != 0 && shown[t] == pc) c = voice (t + 1);
+        if (pc == 0) c = voice (0);
+        g.setColour (c);
+        g.fillRect (pc * keyStep, keyY, keyW, keyH);
+    }
+    label (g, "notes above the root  (" + juce::String (picked) + " of 3)", 0, captionY, getWidth(), muted());
+}
+
 // ================================================================================================ LiveView
 
 bool LiveView::refresh()
@@ -289,7 +355,7 @@ void ContinuoPanel::setupKnob (juce::Slider& s)
 }
 
 ContinuoPanel::ContinuoPanel (ContinuoAudioProcessor& p)
-    : proc (p), apvts (p.getValueTreeState()), live (p.getDisplay())
+    : proc (p), apvts (p.getValueTreeState()), userChords (p.getValueTreeState()), live (p.getDisplay())
 {
     setLookAndFeel (&lnf);
     using namespace CoParams;
@@ -319,16 +385,23 @@ ContinuoPanel::ContinuoPanel (ContinuoAudioProcessor& p)
         voiceChips[v] = std::make_unique<CoUI::Chip> (P (apvts, voiceIds[v]), vl[v], voice (v));
         addAndMakeVisible (*voiceChips[v]);
     }
+    addAndMakeVisible (userChords);
+    {   // open the editor on the user chord in use, if the Quality menu is on one
+        const int q = juce::roundToInt (apvts.getRawParameterValue (quality)->load());
+        if (q >= continuo::kNumBuiltIn) userChords.setSlot (q - continuo::kNumBuiltIn);
+    }
     addAndMakeVisible (live);
 
-    // Milestone 2's controls: shown, dimmed, not usable yet.
-    for (juce::Component* c : { (juce::Component*) playModeSeg.get(), (juce::Component*) &scaleBox,
+    // Milestone 2's controls: dimmed and not usable in 0.1.0, live from 0.2.0.
+    for (juce::Component* c : { (juce::Component*) playModeSeg.get(), (juce::Component*) &scaleBox, (juce::Component*) &userChords,
                                 (juce::Component*) voiceChips[0].get(), (juce::Component*) voiceChips[1].get(),
                                 (juce::Component*) voiceChips[2].get(), (juce::Component*) voiceChips[3].get() })
     {
         c->setEnabled (! ContinuoAudioProcessor::milestone2Live ? false : true);
         c->setAlpha (ContinuoAudioProcessor::milestone2Live ? 1.0f : 0.45f);
     }
+
+    scaleBox.setAlpha (juce::roundToInt (apvts.getRawParameterValue (playMode)->load()) == 1 ? 0.6f : 1.0f);   // Perform: unused
 
     setSize (W, H);
     live.refresh();
@@ -358,7 +431,7 @@ void ContinuoPanel::resized()
     playModeSeg->setBounds (c0, rM2.getY() + 40, colW - 8, 22);
     scaleBox.setBounds (c0, rM2.getY() + 86, colW - 8, 22);
     for (int v = 0; v < 4; ++v) voiceChips[v]->setBounds (c1 + v * 34, rM2.getY() + 40, 28, 22);
-    juce::ignoreUnused (c2);
+    userChords.setBounds (c2, rM2.getY() + 40, colW, 70);
 }
 
 void ContinuoPanel::paint (juce::Graphics& g)
@@ -455,32 +528,11 @@ void ContinuoPanel::paintM2 (juce::Graphics& g, juce::Rectangle<int> r)
     const int c0 = r.getX() + 10, c1 = c0 + colW + 6, c2 = c1 + colW + 6;
     const juce::Colour lc = muted().withMultipliedAlpha (a);
     label (g, "PLAY MODE", c0, r.getY() + 24, colW, lc);
-    label (g, "SCALE", c0, r.getY() + 70, colW, lc);
+    const bool perform = juce::roundToInt (apvts.getRawParameterValue (CoParams::playMode)->load()) == 1;
+    label (g, perform ? "SCALE  (used in Quantise)" : "SCALE", c0, r.getY() + 70, colW, lc);
     label (g, "VOICES", c1, r.getY() + 24, colW, lc);
     label (g, "USER CHORDS", c2, r.getY() + 24, colW, lc);
-
-    // User chord slots 1..4 and the selected slot's notes on a 12-key strip (display only until milestone 2).
-    const int sel = 0;
-    for (int u = 0; u < 4; ++u)
-    {
-        const juce::Rectangle<float> t ((float) (c2 + u * 26), (float) r.getY() + 40.0f, 22.0f, 18.0f);
-        g.setColour ((u == sel ? text() : control()).withMultipliedAlpha (a));
-        g.fillRoundedRectangle (t, 4.0f);
-        g.setColour ((u == sel ? panel() : text()).withMultipliedAlpha (a));
-        g.setFont (font (11.0f));
-        g.drawText (juce::String (u + 1), t, juce::Justification::centred);
-    }
-    int tones[4] = { 0, 0, 0, 0 };
-    for (int t = 0; t < 3; ++t) tones[t + 1] = juce::roundToInt (apvts.getRawParameterValue (CoParams::userIds[sel][t])->load());
-    static const bool black[12] = { false, true, false, true, false, false, true, false, true, false, true, false };
-    for (int pc = 0; pc < 12; ++pc)
-    {
-        juce::Colour c = black[pc] ? control() : text();
-        for (int v = 3; v >= 0; --v) if (tones[v] == pc) c = voice (v);
-        g.setColour (c.withMultipliedAlpha (a));
-        g.fillRect (c2 + pc * 13, r.getY() + 66, 11, 24);
-    }
-    label (g, "notes above the root", c2, r.getY() + 94, colW, lc);
+    // The user chord slots and their 12-key strip are the UserChords component.
 }
 
 void ContinuoPanel::timerCallback()
@@ -490,6 +542,16 @@ void ContinuoPanel::timerCallback()
     for (auto* s : { chordSeg.get(), inversionSeg.get(), voicingSeg.get(), playModeSeg.get() })
         if (s->refresh()) s->repaint();
     for (auto& c : voiceChips) c->repaint();
+    if (userChords.refresh()) userChords.repaint();
+    const int q = juce::roundToInt (apvts.getRawParameterValue (CoParams::quality)->load());
+    if (q != lastQuality)
+    {   // choosing User 1-4 in the Quality menu opens that slot in the editor
+        if (lastQuality >= 0 && q >= continuo::kNumBuiltIn) userChords.setSlot (q - continuo::kNumBuiltIn);
+        lastQuality = q;
+    }
+    const int pm = juce::roundToInt (apvts.getRawParameterValue (CoParams::playMode)->load());
+    scaleBox.setAlpha (pm == 1 ? 0.6f : 1.0f);
+    if (pm != lastPlayMode) { lastPlayMode = pm; repaint (rM2); }
     const int k = juce::roundToInt (apvts.getRawParameterValue (CoParams::key)->load());
     const int m = juce::roundToInt (apvts.getRawParameterValue (CoParams::mode)->load());
     const int man = juce::roundToInt (apvts.getRawParameterValue (CoParams::chord)->load());

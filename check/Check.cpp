@@ -1,8 +1,9 @@
 // ContinuoCheck: runs the plugin layer without a host. The build workflow runs it on every push and fails if any
 // check fails.
 //
-//   1. The control list is exactly what 0.1.0 shipped (ids, order, ranges, defaults, menu lists): golden file.
-//   2. A project saved by 0.1.0 (golden saved state, every control away from its default) loads unchanged.
+//   1. The control list is exactly what 0.1.0 and 0.2.0 shipped (ids, order, ranges, defaults, menu lists): golden
+//      files layout-<version>.txt.
+//   2. Projects saved by 0.1.0 and 0.2.0 (golden saved states, every control away from its default) load unchanged.
 //   3. It is a MIDI effect: no audio buses, MIDI in and out, no latency, no tail.
 //   4. The MIDI path: default chord, channel / velocity / sample position kept, everything else passed on unchanged
 //      and in order, note-offs from the record.
@@ -12,6 +13,8 @@
 //   7. Stuck-note fuzz through the real plugin: random notes, controllers, block sizes (including 0 and 1), control
 //      changes, transport stops, resets (and, in a second run, bypass). After every key is released nothing sounds.
 //   8. The panel opens at its design size and draws. --snapshot <folder> writes pictures of it.
+//   9. Milestone 2 through the plugin: Play mode, Scale, voice switches, user chords; the user chord editor's rule and
+//      clicks on the panel's 12-key strip; a stuck-note fuzz that mostly moves milestone 2's controls.
 
 #include "PluginEditor.h"
 #include "PluginProcessor.h"
@@ -116,11 +119,12 @@ static juce::StringArray dumpLayout (ContinuoAudioProcessor& proc)
     return lines;
 }
 
-// The value every control gets in the golden 0.1.0 project: away from its default.
-static int goldenIndex (juce::RangedAudioParameter* p, int i)
+// The value every control gets in a golden project: away from its default. Each version uses its own pattern.
+static const char* const kVersions[] = { "0.1.0", "0.2.0" };   // every version that shipped a golden list and state
+static int goldenIndex (juce::RangedAudioParameter* p, int i, const juce::String& version)
 {
     const int n = steps (p), def = juce::roundToInt (p->convertFrom0to1 (p->getDefaultValue()) - p->getNormalisableRange().start);
-    int v = (i * 7 + 3) % n;
+    int v = version == "0.1.0" ? (i * 7 + 3) % n : (i * 5 + 2) % n;
     if (v == def) v = (v + 1) % n;
     return v;
 }
@@ -129,13 +133,15 @@ static void testControlList (const juce::File& goldenDir, bool writeGolden)
 {
     ContinuoAudioProcessor proc;
     const auto now = dumpLayout (proc);
-    const juce::File golden = goldenDir.getChildFile ("layout-0.1.0.txt");
-    const juce::File state  = goldenDir.getChildFile ("state-0.1.0.xml");
     if (writeGolden)
-    {
+    {   // writes the golden files of THIS version only, and never overwrites a version that already shipped
+        const juce::String version (JucePlugin_VersionString);
+        const juce::File golden = goldenDir.getChildFile ("layout-" + version + ".txt");
+        const juce::File state  = goldenDir.getChildFile ("state-" + version + ".xml");
+        if (golden.existsAsFile() || state.existsAsFile()) { std::printf ("golden files for %s already exist: not touched\n", version.toRawUTF8()); return; }
         golden.replaceWithText (now.joinIntoString ("\n") + "\n");
         auto params = allParams (proc);
-        for (int i = 0; i < (int) params.size(); ++i) setIndex (params[(size_t) i], goldenIndex (params[(size_t) i], i));
+        for (int i = 0; i < (int) params.size(); ++i) setIndex (params[(size_t) i], goldenIndex (params[(size_t) i], i, version));
         juce::MemoryBlock mb;
         proc.getStateInformation (mb);
         auto xml = juce::AudioProcessor::getXmlFromBinary (mb.getData(), (int) mb.getSize());
@@ -143,28 +149,31 @@ static void testControlList (const juce::File& goldenDir, bool writeGolden)
         std::printf ("wrote %s (%d controls) and %s\n", golden.getFullPathName().toRawUTF8(), now.size(), state.getFullPathName().toRawUTF8());
         return;
     }
-    juce::StringArray old;
-    old.addLines (golden.loadFileAsString());
-    old.removeEmptyStrings();
-    CHECK (old.size() == 26, "reference list has %d controls", old.size());
-    CHECK (now.size() >= old.size(), "control count %d is smaller than the shipped %d", now.size(), old.size());
-    int same = 0;
-    for (int i = 0; i < old.size() && i < now.size(); ++i)
+    for (const char* version : kVersions)
     {
-        if (old[i] == now[i]) ++same;
-        else std::printf ("control %d differs:\n   shipped: %s\n   now:     %s\n", i, old[i].toRawUTF8(), now[i].toRawUTF8());
+        juce::StringArray old;
+        old.addLines (goldenDir.getChildFile (juce::String ("layout-") + version + ".txt").loadFileAsString());
+        old.removeEmptyStrings();
+        CHECK (old.size() >= 26, "reference list %s has %d controls", version, old.size());
+        CHECK (now.size() >= old.size(), "control count %d is smaller than %s's %d", now.size(), version, old.size());
+        int same = 0;
+        for (int i = 0; i < old.size() && i < now.size(); ++i)
+        {
+            if (old[i] == now[i]) ++same;
+            else std::printf ("control %d differs from %s:\n   shipped: %s\n   now:     %s\n", i, version, old[i].toRawUTF8(), now[i].toRawUTF8());
+        }
+        CHECK (same == old.size(), "%d of %d controls identical to %s", same, old.size(), version);
+        std::printf ("control list: %d controls, first %d identical to %s\n", now.size(), same, version);
     }
-    CHECK (same == old.size(), "%d of %d controls identical to 0.1.0", same, old.size());
-    for (int i = old.size(); i < now.size(); ++i)
+    for (int i = 26; i < now.size(); ++i)
         CHECK (now[i].contains (" v2 "), "control added after 0.1.0 must be version 2: %s", now[i].toRawUTF8());
-    std::printf ("control list: %d controls, first %d identical to 0.1.0\n", now.size(), same);
 }
 
 // ------------------------------------------------------------------------------------------------ 2. old projects
 
 static void testOldProjects (const juce::File& goldenDir)
 {
-    for (const char* version : { "0.1.0" })
+    for (const char* version : kVersions)
     {
         const auto xml = juce::parseXML (goldenDir.getChildFile (juce::String ("state-") + version + ".xml"));
         CHECK (xml != nullptr, "golden state %s readable", version);
@@ -177,7 +186,7 @@ static void testOldProjects (const juce::File& goldenDir)
         auto params = allParams (proc);
         int same = 0;
         for (int i = 0; i < (int) params.size() && i < 26; ++i)
-            same += getIndex (params[(size_t) i]) == goldenIndex (params[(size_t) i], i) ? 1 : 0;
+            same += getIndex (params[(size_t) i]) == goldenIndex (params[(size_t) i], i, version) ? 1 : 0;
         CHECK (same == 26, "project saved by %s: %d of 26 controls restored", version, same);
         // Saving again and loading gives the same.
         juce::MemoryBlock again;
@@ -188,6 +197,14 @@ static void testOldProjects (const juce::File& goldenDir)
         int same2 = 0;
         for (int i = 0; i < 26; ++i) same2 += getIndex (p2[(size_t) i]) == getIndex (params[(size_t) i]) ? 1 : 0;
         CHECK (same2 == 26, "save and reopen: %d of 26", same2);
+        // Playing after loading it: every note switched on is switched off again.
+        prepare (proc);
+        juce::MidiBuffer on, off;
+        on.addEvent (juce::MidiMessage::noteOn (1, 60, (juce::uint8) 100), 0);
+        off.addEvent (juce::MidiMessage::noteOff (1, 60), 0);
+        auto a = notesOnly (run (proc, on, 64));
+        auto b = notesOnly (run (proc, off, 64));
+        CHECK (a.size() == b.size(), "%s project: %d notes on, %d off", version, (int) a.size(), (int) b.size());
         std::printf ("old projects: %s restored (%d controls)\n", version, same);
     }
     // Garbage and an unknown tag leave everything at its defaults.
@@ -382,7 +399,7 @@ static void testStops()
 
 // ------------------------------------------------------------------------------------------------ 7. fuzz
 
-static void fuzz (bool withBypass, unsigned seed)
+static void fuzz (bool withBypass, unsigned seed, bool m2Only = false)
 {
     ContinuoAudioProcessor proc;
     FakePlayHead ph;
@@ -439,7 +456,17 @@ static void fuzz (bool withBypass, unsigned seed)
                 else if (kind == 8)                  in.addEvent (juce::MidiMessage::controllerEvent (ch + 1, 1, (int) (rng() % 128)), pos);
                 else                                 in.addEvent (juce::MidiMessage::pitchWheel (ch + 1, (int) (rng() % 16384)), pos);
             }
-            if (rng() % 3 == 0) { auto* p = params[rng() % params.size()]; setIndex (p, (int) (rng() % (unsigned) steps (p))); }
+            if (m2Only)
+            {   // milestone 2's controls (controls 8..25), several per block, and the Quality menu on User 1-4
+                for (int k = (int) (rng() % 4); k > 0; --k)
+                {
+                    auto* p = params[8 + rng() % 18];
+                    setIndex (p, (rng() % 4 == 0) ? 0 : (int) (rng() % (unsigned) steps (p)));
+                }
+                if (rng() % 5 == 0) { setIndex (params[2], 1); setIndex (params[3], 8 + (int) (rng() % 4)); }
+                if (rng() % 7 == 0) setIndex (params[2], 0);
+            }
+            else if (rng() % 3 == 0) { auto* p = params[rng() % params.size()]; setIndex (p, (int) (rng() % (unsigned) steps (p))); }
             if (rng() % 40 == 0) ph.playing = ! ph.playing;
             if (rng() % 200 == 0) proc.reset();
             if (rng() % 400 == 0) in.addEvent (juce::MidiMessage::allNotesOff (1 + (int) (rng() % 2)), 0);
@@ -455,14 +482,128 @@ static void fuzz (bool withBypass, unsigned seed)
         account (run (proc, in, 64), 64);
         int left = 0;
         for (auto& c : sounding) for (int s : c) left += s;
-        CHECK (left == 0, "%s round %d: %d notes still sounding after every key was released", withBypass ? "bypass" : "plain", round, left);
+        CHECK (left == 0, "%s round %d: %d notes still sounding after every key was released", withBypass ? "bypass" : m2Only ? "milestone 2" : "plain", round, left);
     }
-    CHECK (errors == 0, "%s fuzz: %d note-on / note-off errors", withBypass ? "bypass" : "plain", errors);
-    CHECK (orderErrors == 0, "%s fuzz: %d events out of the block or out of order", withBypass ? "bypass" : "plain", orderErrors);
-    CHECK (ons == offs, "%s fuzz: %ld ons, %ld offs", withBypass ? "bypass" : "plain", ons, offs);
+    CHECK (errors == 0, "%s fuzz: %d note-on / note-off errors", withBypass ? "bypass" : m2Only ? "milestone 2" : "plain", errors);
+    CHECK (orderErrors == 0, "%s fuzz: %d events out of the block or out of order", withBypass ? "bypass" : m2Only ? "milestone 2" : "plain", orderErrors);
+    CHECK (ons == offs, "%s fuzz: %ld ons, %ld offs", withBypass ? "bypass" : m2Only ? "milestone 2" : "plain", ons, offs);
     std::printf ("stuck-note fuzz through the plugin (%s): %ld blocks, %ld note-ons, %ld note-offs, %d errors\n",
-                 withBypass ? "with bypass" : "no bypass", blocks, ons, offs, errors + orderErrors);
+                 withBypass ? "with bypass" : m2Only ? "milestone 2 controls" : "no bypass", blocks, ons, offs, errors + orderErrors);
     proc.setPlayHead (nullptr);
+}
+
+// ------------------------------------------------------------------------------------------------ 9. milestone 2
+
+static std::vector<int> playNote (ContinuoAudioProcessor& proc, int note)   // returns the pitches switched on, then releases
+{
+    juce::MidiBuffer on, off;
+    on.addEvent (juce::MidiMessage::noteOn (1, note, (juce::uint8) 100), 0);
+    off.addEvent (juce::MidiMessage::noteOff (1, note), 0);
+    std::vector<int> v;
+    for (auto& o : run (proc, on, 64)) if (o.m.isNoteOn()) v.push_back (o.m.getNoteNumber());
+    const auto offs = run (proc, off, 64);
+    CHECK ((int) offs.size() == (int) v.size(), "note %d: %d on, %d off", note, (int) v.size(), (int) offs.size());
+    return v;
+}
+
+static juce::String str (const std::vector<int>& v)
+{
+    juce::String s;
+    for (int x : v) s << x << " ";
+    return s.trim();
+}
+
+static void testMilestone2()
+{
+    ContinuoAudioProcessor proc;
+    prepare (proc);
+    auto& a = proc.getValueTreeState();
+    auto P = [&] (const char* id) { return dynamic_cast<juce::RangedAudioParameter*> (a.getParameter (id)); };
+
+    CHECK (str (playNote (proc, 61)) == "60 64 67 71", "Quantise (default): C#3 gives Cmaj7");
+    setIndex (P (CoParams::playMode), 1);
+    CHECK (str (playNote (proc, 61)) == "61 65 68 72", "Perform: C#3 gives Dbmaj7: %s", str (playNote (proc, 61)).toRawUTF8());
+    setIndex (P (CoParams::scale), 17);   // Major Pentatonic: no effect in Perform
+    CHECK (str (playNote (proc, 65)) == "65 69 72 76", "Perform ignores the Scale: F3 gives Fmaj7");
+    setIndex (P (CoParams::playMode), 0);
+    CHECK (str (playNote (proc, 65)) == "64 67 71 74", "Quantise + Pentatonic: F3 snaps to E3, Em7: %s", str (playNote (proc, 65)).toRawUTF8());
+    setIndex (P (CoParams::scale), 0);
+
+    setIndex (P (CoParams::voiceIds[3]), 0);   // 7th off
+    CHECK (str (playNote (proc, 60)) == "60 64 67", "7 off: triad");
+    setIndex (P (CoParams::voiceIds[0]), 0);   // root off too
+    CHECK (str (playNote (proc, 60)) == "64 67", "R and 7 off");
+    for (int v = 0; v < 4; ++v) setIndex (P (CoParams::voiceIds[v]), 0);
+    CHECK (playNote (proc, 60).empty(), "every voice off: nothing sent, the release sends nothing either");
+    for (int v = 0; v < 4; ++v) setIndex (P (CoParams::voiceIds[v]), 1);
+
+    // A voice switched off while a chord is held: the held chord is unchanged until its release.
+    juce::MidiBuffer on, off;
+    on.addEvent (juce::MidiMessage::noteOn (1, 60, (juce::uint8) 100), 0);
+    CHECK (notesOnly (run (proc, on, 64)).size() == 4, "chord on");
+    setIndex (P (CoParams::voiceIds[1]), 0);
+    setIndex (P (CoParams::playMode), 1);
+    CHECK (notesOnly (run (proc, {}, 64)).empty(), "switching while held sends nothing");
+    off.addEvent (juce::MidiMessage::noteOff (1, 60), 0);
+    CHECK (countOffs (run (proc, off, 64)) == 4, "release: the 4 notes that were sent");
+    setIndex (P (CoParams::voiceIds[1]), 1);
+    setIndex (P (CoParams::playMode), 0);
+
+    // User chords through the plugin: Manual, User 2, edited to C + 4 + 7 (one empty slot).
+    setIndex (P (CoParams::chord), 1);
+    setIndex (P (CoParams::quality), 9);
+    CHECK (str (playNote (proc, 60)) == "60 62 67 70", "User 2 default 7sus2");
+    setIndex (P (CoParams::userIds[1][0]), 4); setIndex (P (CoParams::userIds[1][1]), 7); setIndex (P (CoParams::userIds[1][2]), 0);
+    CHECK (str (playNote (proc, 60)) == "60 64 67", "edited User 2: C E G");
+    setIndex (P (CoParams::inversion), 1);
+    CHECK (str (playNote (proc, 60)) == "64 67 72", "edited User 2, 1st inversion");
+    setIndex (P (CoParams::inversion), 0);
+
+    // The editor's rule.
+    int u[3] = { 5, 7, 10 };
+    CHECK (! CoParams::toggleUserNote (u, 2) && u[0] == 5 && u[1] == 7 && u[2] == 10, "three on: a fourth is refused");
+    CHECK (CoParams::toggleUserNote (u, 7) && u[0] == 5 && u[1] == 10 && u[2] == 0, "switch one off: kept low to high, empty last");
+    CHECK (CoParams::toggleUserNote (u, 2) && u[0] == 2 && u[1] == 5 && u[2] == 10, "switch one on: sorted");
+    CHECK (! CoParams::toggleUserNote (u, 0) && ! CoParams::toggleUserNote (u, 12), "the root and out-of-range keys do nothing");
+    int e[3] = { 0, 0, 0 };
+    CHECK (CoParams::toggleUserNote (e, 11) && e[0] == 11 && e[1] == 0, "empty chord: first note");
+    CHECK (CoParams::toggleUserNote (e, 11) && e[0] == 0, "and off again");
+    int brute = 0;   // every chord of up to three notes and every key: result always sorted, unique, at most three
+    for (int a1 = 0; a1 < 12; ++a1) for (int b1 = 0; b1 < 12; ++b1) for (int c1 = 0; c1 < 12; ++c1) for (int k = 0; k <= 12; ++k)
+    {
+        int x[3] = { a1, b1, c1 };
+        if (! CoParams::toggleUserNote (x, k)) continue;   // refused: nothing written
+        bool ok = true;
+        for (int i = 0; i < 3; ++i) ok = ok && x[i] >= 0 && x[i] <= 11;
+        ok = ok && (x[0] == 0 ? (x[1] == 0 && x[2] == 0) : true) && (x[1] == 0 ? x[2] == 0 : true);
+        ok = ok && (x[1] == 0 || x[1] > x[0]) && (x[2] == 0 || x[2] > x[1]);
+        brute += ok ? 0 : 1;
+    }
+    CHECK (brute == 0, "editor rule: %d bad results", brute);
+
+    // Clicks on the panel's strip change the parameters (and send no notes while a chord is held).
+    std::unique_ptr<juce::AudioProcessorEditor> ed (proc.createEditorAndMakeActive());
+    auto* editor = dynamic_cast<ContinuoAudioProcessorEditor*> (ed.get());
+    CHECK (editor != nullptr, "panel");
+    if (editor != nullptr)
+    {
+        auto& uc = editor->getPanel().getUserChords();
+        CHECK (uc.getSlot() == 1, "editor opens on User 2 (the Quality menu's choice): slot %d", uc.getSlot() + 1);
+        CHECK (notesOnly (run (proc, on, 64)).size() == 3, "chord on");
+        CHECK (uc.clickKey (10), "click Bb");
+        CHECK (getIndex (P (CoParams::userIds[1][2])) == 10, "User 2 now C E G Bb");
+        CHECK (! uc.clickKey (2), "a fourth note is refused");
+        CHECK (uc.clickKey (4), "click E off");
+        CHECK (getIndex (P (CoParams::userIds[1][0])) == 7 && getIndex (P (CoParams::userIds[1][1])) == 10 && getIndex (P (CoParams::userIds[1][2])) == 0, "C G Bb");
+        CHECK (notesOnly (run (proc, {}, 64)).empty(), "editing while held sends nothing");
+        CHECK (countOffs (run (proc, off, 64)) == 3, "release: the 3 notes that were sent");
+        CHECK (str (playNote (proc, 60)) == "60 67 70", "next note uses the edit");
+        uc.setSlot (3);
+        CHECK (uc.clickKey (7) && getIndex (P (CoParams::userIds[3][0])) == 3 && getIndex (P (CoParams::userIds[3][1])) == 9
+               && getIndex (P (CoParams::userIds[3][2])) == 0, "slot 4 edited independently (m6 without its 5th)");
+        CHECK (getIndex (P (CoParams::userIds[1][0])) == 7, "slot 2 untouched");
+        proc.editorBeingDeleted (ed.get());
+    }
 }
 
 // ------------------------------------------------------------------------------------------------ 8. panel
@@ -522,6 +663,25 @@ static void writeSnapshots (const juce::File& dir)
         setIndex (dynamic_cast<juce::RangedAudioParameter*> (a.getParameter (CoParams::inversion)), 3);
         hold (p, 60);
     });
+    auto set = [] (ContinuoAudioProcessor& p, const char* id, int i) {
+        setIndex (dynamic_cast<juce::RangedAudioParameter*> (p.getValueTreeState().getParameter (id)), i);
+    };
+    shoot ("panel-5-perform-borrowed.png", [&] (ContinuoAudioProcessor& p) {   // Perform, C#3 held: Dbmaj7
+        set (p, CoParams::playMode, 1);
+        set (p, CoParams::scale, 17);
+        hold (p, 61);
+    });
+    shoot ("panel-6-user-chord-voices.png", [&] (ContinuoAudioProcessor& p) {  // Manual User 3 edited, voice 5 off
+        set (p, CoParams::chord, 1);
+        set (p, CoParams::quality, 10);
+        set (p, CoParams::userIds[2][0], 3); set (p, CoParams::userIds[2][1], 6); set (p, CoParams::userIds[2][2], 0);
+        set (p, CoParams::voiceIds[2], 0);
+        hold (p, 62);
+    });
+    shoot ("panel-7-quantise-blues.png", [&] (ContinuoAudioProcessor& p) {     // Quantise, Blues, Eb3 held: Ebmaj7
+        set (p, CoParams::scale, 19);
+        hold (p, 63);
+    });
 }
 
 int main (int argc, char** argv)
@@ -541,8 +701,10 @@ int main (int argc, char** argv)
     testMidiPath();
     testAutomation();
     testStops();
+    testMilestone2();
     fuzz (false, 777);
     fuzz (true, 4242);
+    fuzz (false, 2020, true);
     testPanel();
     std::printf ("plugin checks: %d checks, %d failed\n", checks, failures);
     return failures == 0 ? 0 : 1;

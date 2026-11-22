@@ -5,7 +5,8 @@ inspired by the Instruō harmonàig four-voice diatonic harmonic quantiser. It i
 artwork, and is not affiliated with Instruō. The harmonàig is an analog module with no published firmware; its manual
 was used only to understand what the controls do. The mode and chord tables were built from music theory.
 
-Status: **milestone 1 of 2 done (version 0.1.0, tested in Logic on 2026-11-21 on both Macs).** Milestone 2 is next.
+Status: **milestone 2 of 2 built (version 0.2.0), waiting for the Logic test on the Intel Mac.** Milestone 1 (0.1.0)
+was tested in Logic on 2026-11-21 on both Macs.
 
 Milestone 1 test result (Bryn, M4 Mac mini with Logic 11.2.2 and Intel Mac with Logic 10.7.8): every step worked as
 described on both Macs: installs and loads in a MIDI FX slot, panel as drawn; C3 gives Cmaj7 and C#3 the same chord;
@@ -26,8 +27,8 @@ and mode. Defaults: Key C, Ionian, Chord Auto, Root position, Close voicing. C3 
   (a note exactly between two goes down), so every key gives a chord of the mode. C#3 in C Ionian plays Cmaj7.
 - **Chord: Auto** builds the chord by stacking thirds on that scale degree (C Ionian: Cmaj7, Dm7, Em7, Fmaj7, G7, Am7,
   Bm7b5). **Chord: Manual** uses the **Quality** menu instead, in the hardware knob's order: mMaj7, dim7, m7b5, m7, 7,
-  maj7, maj7#5, 7#5, User 1 to User 4. The user chords already sound (User 1 = 7sus4, User 2 = 7sus2, User 3 = 6,
-  User 4 = m6); their editor arrives in milestone 2.
+  maj7, maj7#5, 7#5, User 1 to User 4 (defaults: User 1 = 7sus4, User 2 = 7sus2, User 3 = 6, User 4 = m6; edit them
+  on the panel, see milestone 2 below).
 - **Inversion** (Root, 1st, 2nd, 3rd): each step moves the lowest note up an octave. In root position the note played
   is the lowest note.
 - **Voicing** (Close, Drop 2, Drop 3, Spread): Drop 2 moves the second note from the top down an octave, Drop 3 the
@@ -43,7 +44,34 @@ and mode. Defaults: Key C, Ionian, Chord Auto, Root position, Close voicing. C3 
   the chord's notes coloured R / 3 / 5 / 7 (the note played is marked with a dot), and the four note names. On the
   left, the seven chords of the current key and mode, with the one being played lit. When all keys are up the last
   chord stays, dimmed. Note names follow Logic (C3 = middle C) and are spelled for the key and mode (G harmonic minor
-  shows F#, not Gb). Milestone 2's controls are shown dimmed, tagged "arrives in milestone 2".
+  shows F#, not Gb). In 0.1.0 milestone 2's controls were shown dimmed; from 0.2.0 they all work.
+
+## What milestone 2 adds (0.2.0)
+
+The bottom block of the panel, now live:
+
+- **Play mode: Quantise / Perform.** Quantise (default) moves every note to the nearest note of the Scale menu (or of
+  the mode when Scale is Off). **Perform** uses the notes exactly as played: a note outside the mode gets the borrowed
+  chord (see "Notes outside the mode" below), so C#3 in C Ionian plays Dbmaj7. In Perform the Scale menu has no effect
+  (it is dimmed and labelled "used in Quantise"); Scale steps then count notes of the mode.
+- **Scale** (Off + the same 28 scales as the other particledots plugins; the hardware's 12 keyboard buttons). In
+  Quantise, your playing snaps to that scale and Scale steps count its notes. The chords still come from the 14 modes:
+  a scale note that is in the mode gets its own chord, one outside the mode gets the borrowed chord (C Ionian with
+  Blues: Eb plays Ebmaj7). In Manual the chord is the Quality menu's, as always.
+- **Voices R / 3 / 5 / 7** on or off (the hardware's "not patching an output"). The chord is built with all four
+  notes, inverted and voiced, then the switched-off voices are left out. With all four off a key plays nothing (and
+  its release sends nothing).
+- **User chord editor.** Tabs 1 to 4 pick the slot (choosing User 1-4 in the Quality menu also opens that slot). On the
+  12-key strip the first key is the root (always on); click any of the other eleven to switch that note on or off.
+  Up to three notes: with three on, switch one off before picking another (a fourth click does nothing; the caption
+  shows "3 of 3"). The notes are kept low to high and are the chord's voices 3, 5 and 7 for the voice switches, so a
+  two-note user chord has no "7". A user chord plays when Chord is Manual and Quality is User 1-4.
+  - A user chord with fewer notes is inverted the same way (each inversion step moves the lowest note up an octave),
+    and a voicing drop with no note to move is left out (Drop 3 of a two-note chord is the close chord).
+  - Change from 0.1.0: a user-chord note of 0 semitones now means "empty" (no note). In 0.1.0 it was the root a second
+    time; 0.1.0 had no editor, so it could only be set by automation.
+- Changes while notes are held follow the usual rule: the held chord keeps sounding; the change applies from the next
+  note.
 
 ## Note handling (no stuck notes)
 
@@ -58,6 +86,8 @@ and mode. Defaults: Key C, Ionian, Chord Auto, Root position, Close voicing. C3 
   every note the plugin has sent. The key's later release is then swallowed, so no stray note-off follows.
 - **Bypass:** if Logic runs the plugin's bypass path, releasing a held key still ends its chord, and notes played while
   bypassed pass straight through (and their releases too, even after bypass is switched off).
+- **Every voice switched off:** a key sends nothing and its release sends nothing. Switching voices on again applies
+  from the next note.
 - **Removed while notes are held:** once removed, Logic no longer runs the plugin, so it cannot send anything; in the
   milestone 1 test Logic left nothing sounding (both Macs).
 - Zero latency, sample-accurate: every note keeps the sample position, channel and velocity of the note played
@@ -89,7 +119,7 @@ and mode. Defaults: Key C, Ionian, Chord Auto, Root position, Close voicing. C3 
 ## The controls (fixed from 0.1.0)
 
 Ids, order, ranges and menus never change; anything new is added at the end. `check/golden/` holds the list as shipped
-and a project saved by 0.1.0.
+by 0.1.0 and 0.2.0 (identical) and a project saved by each; every build checks both still load.
 
 | # | Control | Range | Default | Works from |
 |---|---|---|---|---|
@@ -101,19 +131,10 @@ and a project saved by 0.1.0.
 | 6 | Voicing | Close, Drop 2, Drop 3, Spread | Close | 0.1.0 |
 | 7 | Scale Steps | -14 to +14 | 0 | 0.1.0 |
 | 8 | Chord Shift | -24 to +24 semitones | 0 | 0.1.0 |
-| 9 | Play Mode | Quantise / Perform | Quantise | milestone 2 |
-| 10 | Scale | Off (mode notes) + the 28 scales | Off | milestone 2 |
-| 11-14 | Voice R, 3, 5, 7 | on / off | on | milestone 2 |
-| 15-26 | User 1-4, 2nd / 3rd / 4th note | 0 to 11 semitones above the root | 7sus4, 7sus2, 6, m6 | sound from 0.1.0, editor in milestone 2 |
-
-## Coming in milestone 2
-
-- **Play mode: Perform**: notes are used exactly as played; notes outside the mode get the borrowed chord above.
-- **Scale** (Off + the same 28 scales as the other particledots plugins): which notes your playing snaps to in Quantise
-  mode (the hardware's 12 keyboard buttons). Chords are always built from the 14 modes. No effect in Perform mode.
-- **Voices** R / 3 / 5 / 7 on or off (the hardware's "not patching an output"). The chord is built with all four, then
-  the switched-off voices are left out.
-- **User chord editor**: pick up to three notes above the root on a 12-key strip, for each of the four slots.
+| 9 | Play Mode | Quantise / Perform | Quantise | 0.2.0 |
+| 10 | Scale | Off (mode notes) + the 28 scales | Off | 0.2.0 |
+| 11-14 | Voice R, 3, 5, 7 | on / off | on | 0.2.0 |
+| 15-26 | User 1-4, 2nd / 3rd / 4th note | 0 (empty) to 11 semitones above the root | 7sus4, 7sus2, 6, m6 | sound from 0.1.0, editor from 0.2.0 |
 
 ## Later (not planned; only built if asked)
 
@@ -134,24 +155,30 @@ Global Fine Tune, Unison mode and the calibration trimmers.
 |---|---|
 | `engine/` | The engine. Plain C++, no plugin code: modes, chords, voicings, note spelling, and the note handling (what was sent, shared notes, all-off). Reusable for later plugins. |
 | `plugin/` | The plugin wrapper: what Logic sees (an AU MIDI effect), the list of controls (`Parameters`), and the panel (`PluginEditor`, `Style`). |
-| `check/` | `ContinuoCheck`: a console program that tests the plugin layer without a host; `golden/` holds the 0.1.0 control list and saved state. |
+| `check/` | `ContinuoCheck`: a console program that tests the plugin layer without a host; `golden/` holds the control list and a saved state of 0.1.0 and of 0.2.0. |
 | `tools/install/` | The same installer as the other particledots plugins (unchanged). |
 | `.github/workflows/` | The automatic build. |
 
 ## Checks run on every push
 
-- **Engine self-test** (6,052,038 checks): the 14 modes and their 98 chords against lists typed in from theory; the
+- **Engine self-test** (7,570,047 checks): the 14 modes and their 98 chords against lists typed in from theory; the
   harmonic-minor modes by chord name; spelling in every key and mode; borrowed chords; snapping and scale steps for
-  every note, key and scale; all 16 inversion / voicing combinations of Cmaj7 against written examples, and every
-  quality keeps its notes; defaults; every note 0-127 with thousands of random settings stays in range; shared pitches,
-  changes while held, the same key twice, velocity 0, channels, poly aftertouch, all-off; and a stuck-note fuzz of about
-  500,000 random events (every note-on matched by exactly one note-off, nothing left sounding).
-- **Plugin-layer check** (`ContinuoCheck`, 209 checks): golden control list; the 0.1.0 saved state restores every
-  control; MIDI-effect flags, no audio buses, no latency; the MIDI path (default chord, channel / velocity / sample
-  position, pass-through and order, offs from the record, 0- and 1-sample blocks); automating every control through
-  every value, with and without held chords, sends no notes; transport stop, reset, releaseResources, prepareToPlay,
-  All Notes Off and bypass while held; a stuck-note fuzz through the real plugin, with and without bypass (18,000
-  blocks each); the panel opens, draws and resizes. The run also uploads pictures of the panel.
+  every note, key and scale; Play mode and Scale (Quantise snaps to the Scale; Perform plays every note as played with
+  every Scale, and equals Quantise with Chromatic); all 16 inversion / voicing combinations of Cmaj7 against written
+  examples, and every quality keeps its notes; user chords with empty slots, fewer notes, every voicing; voice
+  switches after inversion and voicing; every note 0-127 with thousands of random settings stays in range and never
+  sounds a switched-off voice; shared pitches (also across play modes), changes while held, the same key twice,
+  velocity 0, channels, poly aftertouch, all-off, every voice off; and a stuck-note fuzz of about 500,000 random events
+  including milestone 2's controls (every note-on matched by exactly one note-off, nothing left sounding).
+- **Plugin-layer check** (`ContinuoCheck`, 325 checks): golden control lists of 0.1.0 and 0.2.0; projects saved by
+  0.1.0 and 0.2.0 restore every control and play without stuck notes; MIDI-effect flags, no audio buses, no latency;
+  the MIDI path (default chord, channel / velocity / sample position, pass-through and order, offs from the record, 0-
+  and 1-sample blocks); automating every control through every value, with and without held chords, sends no notes;
+  transport stop, reset, releaseResources, prepareToPlay, All Notes Off and bypass while held; milestone 2 through the
+  plugin (Perform, Scale, voice switches, user chords, switching while held); the user chord editor's rule (every case)
+  and clicks on the panel's strip while a chord is held; three stuck-note fuzzes through the real plugin (plain, with
+  bypass, and one that mostly moves milestone 2's controls; 18,000 blocks each); the panel opens, draws and resizes.
+  The run also uploads pictures of the panel.
 - **macOS build**: universal binary (Apple Silicon + Intel), ad-hoc signing, Apple's `auval -v aumi Cnto Pdot`,
   pluginval at strictness 5 (AU and VST3), and the package.
 

@@ -93,4 +93,20 @@ continuo::Settings read (const juce::AudioProcessorValueTreeState& apvts, bool m
     }
     return s;
 }
+
+bool toggleUserNote (int slots[3], int semitones)
+{
+    if (semitones < 1 || semitones > 11) return false;
+    bool on[12] = {};
+    int count = 0;
+    for (int i = 0; i < 3; ++i)
+        if (slots[i] >= 1 && slots[i] <= 11 && ! on[slots[i]]) { on[slots[i]] = true; ++count; }
+    if (on[semitones])       on[semitones] = false;
+    else if (count < 3)      on[semitones] = true;
+    else                     return false;
+    int k = 0;
+    for (int st = 1; st <= 11; ++st) if (on[st]) slots[k++] = st;
+    while (k < 3) slots[k++] = 0;
+    return true;
+}
 }

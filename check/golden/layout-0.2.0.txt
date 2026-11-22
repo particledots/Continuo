@@ -1,0 +1,26 @@
+0 key v1 | Key | range 0.0000..11.0000 step 1.0000 | default 0.0000 | choices C;C#/Db;D;D#/Eb;E;F;F#/Gb;G;G#/Ab;A;A#/Bb;B
+1 mode v1 | Mode | range 0.0000..13.0000 step 1.0000 | default 0.0000 | choices Ionian;Dorian;Phrygian;Lydian;Mixolydian;Aeolian;Locrian;Aeolian #7 (harmonic minor);Locrian #6;Ionian #5;Dorian #4;Phrygian #3;Lydian #2;Ultralocrian (Super Locrian bb7)
+2 chord v1 | Chord | range 0.0000..1.0000 step 1.0000 | default 0.0000 | choices Auto;Manual
+3 quality v1 | Quality | range 0.0000..11.0000 step 1.0000 | default 5.0000 | choices Minor major 7th;Diminished 7th;Half diminished (m7b5);Minor 7th;Dominant 7th;Major 7th;Augmented major 7th;Augmented 7th;User 1;User 2;User 3;User 4
+4 inversion v1 | Inversion | range 0.0000..3.0000 step 1.0000 | default 0.0000 | choices Root;1st;2nd;3rd
+5 voicing v1 | Voicing | range 0.0000..3.0000 step 1.0000 | default 0.0000 | choices Close;Drop 2;Drop 3;Spread
+6 scaleSteps v1 | Scale Steps | range -14.0000..14.0000 step 1.0000 | default 0.0000
+7 chordShift v1 | Chord Shift | range -24.0000..24.0000 step 1.0000 | default 0.0000
+8 playMode v1 | Play Mode | range 0.0000..1.0000 step 1.0000 | default 0.0000 | choices Quantise;Perform
+9 scale v1 | Scale | range 0.0000..28.0000 step 1.0000 | default 0.0000 | choices Off (mode notes);Major (Ionian);Dorian;Phrygian;Lydian;Mixolydian;Aeolian (Natural Minor);Locrian;Harmonic Minor;Melodic Minor;Harmonic Major;Hungarian Minor;Phrygian Dominant;Double Harmonic (Byzantine);Neapolitan Minor;Neapolitan Major;Enigmatic;Major Pentatonic;Minor Pentatonic;Blues;Hirajoshi;In Sen;Kumoi;Iwato;Whole Tone;Octatonic (Whole-Half);Octatonic (Half-Whole);Prometheus;Chromatic
+10 voiceR v1 | Voice R | range 0.0000..1.0000 step 1.0000 | default 1.0000 | switch
+11 voice3 v1 | Voice 3 | range 0.0000..1.0000 step 1.0000 | default 1.0000 | switch
+12 voice5 v1 | Voice 5 | range 0.0000..1.0000 step 1.0000 | default 1.0000 | switch
+13 voice7 v1 | Voice 7 | range 0.0000..1.0000 step 1.0000 | default 1.0000 | switch
+14 user1a v1 | User 1 2nd note | range 0.0000..11.0000 step 1.0000 | default 5.0000
+15 user1b v1 | User 1 3rd note | range 0.0000..11.0000 step 1.0000 | default 7.0000
+16 user1c v1 | User 1 4th note | range 0.0000..11.0000 step 1.0000 | default 10.0000
+17 user2a v1 | User 2 2nd note | range 0.0000..11.0000 step 1.0000 | default 2.0000
+18 user2b v1 | User 2 3rd note | range 0.0000..11.0000 step 1.0000 | default 7.0000
+19 user2c v1 | User 2 4th note | range 0.0000..11.0000 step 1.0000 | default 10.0000
+20 user3a v1 | User 3 2nd note | range 0.0000..11.0000 step 1.0000 | default 4.0000
+21 user3b v1 | User 3 3rd note | range 0.0000..11.0000 step 1.0000 | default 7.0000
+22 user3c v1 | User 3 4th note | range 0.0000..11.0000 step 1.0000 | default 9.0000
+23 user4a v1 | User 4 2nd note | range 0.0000..11.0000 step 1.0000 | default 3.0000
+24 user4b v1 | User 4 3rd note | range 0.0000..11.0000 step 1.0000 | default 7.0000
+25 user4c v1 | User 4 4th note | range 0.0000..11.0000 step 1.0000 | default 9.0000

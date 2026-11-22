@@ -57,8 +57,8 @@ public:
     juce::AudioProcessorValueTreeState& getValueTreeState() { return apvts; }
     const ContinuoDisplay& getDisplay() const { return display; }
 
-    // Milestone 2's controls (Play mode, Scale, Voices) are stored but not used until milestone 2.
-    static constexpr bool milestone2Live = false;
+    // Milestone 2's controls (Play mode, Scale, Voices) are live from 0.2.0 (stored but unused in 0.1.0).
+    static constexpr bool milestone2Live = true;
 
 private:
     juce::AudioProcessorValueTreeState apvts;

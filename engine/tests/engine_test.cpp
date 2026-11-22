@@ -5,10 +5,12 @@
 //   3. The harmonic-minor modes in C, by name (the manual's charts for four of them are copies of other modes).
 //   4. Spelling: one letter per scale degree; Db not C#; F# on a tie; no double accidentals.
 //   5. Notes outside the mode (Auto): every one gets a borrowed chord from a mode that contains it; examples.
-//   6. Snapping (nearest, ties down) and scale steps, brute force over every note, key and scale.
+//   6. Snapping (nearest, ties down) and scale steps, brute force over every note, key and scale. Play mode and Scale:
+//      the Scale menu in Quantise; Perform uses notes as played and ignores the Scale.
 //   7. Inversions and voicings: Cmaj7 at C3 in all 16 combinations against written examples; the pitch classes
 //      never change; every quality, inversion and voicing.
-//   8. Defaults: C3 gives Cmaj7 (C3 E3 G3 B3); transposes; voice switches; user chords.
+//   8. Defaults: C3 gives Cmaj7 (C3 E3 G3 B3); transposes; voice switches; user chords (empty slots, fewer than
+//      four notes with every inversion and voicing).
 //   9. Range: every note 0..127 with thousands of random settings stays inside 0..127 (moved by octaves).
 //  10. Note handling: shared pitches, changes while held, the same key twice, velocity 0, channels and velocity kept,
 //      poly aftertouch, all-off per channel and in total.
@@ -303,6 +305,39 @@ static void testSnapAndSteps()
     s.scaleSteps = 0; s.chordShift = 2;
     CHECK (str (pitches (buildChord (s, 60))) == "62 66 69 73 ", "chord shift +2: %s", str (pitches (buildChord (s, 60))).c_str());
     CHECK (name (s, 60) == "Dmaj7", "chord shift +2 name: %s", name (s, 60).c_str());
+
+    // Play mode and Scale (milestone 2).
+    Settings q;                                   // Quantise, Scale Off: snaps to the mode
+    CHECK (buildChord (q, 61).root == 60, "Quantise: C# snaps to C");
+    q.scale = 17;                                 // Major Pentatonic (C D E G A): F snaps to E (nearest)
+    CHECK (buildChord (q, 65).root == 64 && name (q, 65) == "Em7", "Pentatonic: F3 snaps to E3, Em7 (%s)", name (q, 65).c_str());
+    CHECK (buildChord (q, 66).root == 67 && name (q, 66) == "G7", "Pentatonic: F#3 snaps to G3, G7 (%s)", name (q, 66).c_str());
+    q.scaleSteps = 1;                             // steps go through the Scale's notes: E + 1 = G
+    CHECK (buildChord (q, 64).root == 67, "Pentatonic: one scale step from E is G");
+    q.scaleSteps = 0; q.scale = 28;               // Chromatic: every note stays, notes outside the mode borrow
+    CHECK (buildChord (q, 61).root == 61 && name (q, 61) == "Dbmaj7", "Chromatic: C#3 stays, Dbmaj7 (%s)", name (q, 61).c_str());
+    q.scale = 19;                                 // Blues (C Eb F F# G Bb): Eb is outside C Ionian -> borrowed Ebmaj7
+    CHECK (name (q, 63) == "Ebmaj7", "Blues: Eb gives the borrowed Ebmaj7 (%s)", name (q, 63).c_str());
+    q.manual = true; q.quality = 3;               // chords from the Quality menu in Manual, whatever the Scale
+    CHECK (name (q, 63) == "Ebm7", "Blues, Manual m7: Ebm7 (%s)", name (q, 63).c_str());
+
+    Settings pf; pf.playMode = 1;                 // Perform: notes as played, the Scale has no effect
+    for (int sc = 0; sc <= kNumScales; ++sc)
+    {
+        pf.scale = sc;
+        for (int n = 0; n < 128; ++n) CHECK (buildChord (pf, n).root == n, "Perform: note %d as played (scale %d)", n, sc);
+        pf.scaleSteps = 1;                        // steps go through the mode's notes, not the Scale's
+        CHECK (buildChord (pf, 64).root == 65, "Perform: one step from E is F (scale %d)", sc);
+        pf.scaleSteps = 0;
+    }
+    pf.scale = 0;
+    CHECK (name (pf, 61) == "Dbmaj7" && name (pf, 66) == "F#m7b5", "Perform: borrowed chords");
+    Settings pq = pf; pq.playMode = 0;
+    for (int sc = 0; sc <= kNumScales; ++sc)      // Perform never differs from Quantise with Chromatic, for every note
+    {
+        Settings a = pf; a.scale = sc; Settings b = pq; b.scale = 28;
+        for (int n = 0; n < 128; ++n) CHECK (str (pitches (buildChord (a, n))) == str (pitches (buildChord (b, n))), "Perform = Quantise Chromatic");
+    }
 }
 
 // ---------------------------------------------------------------------------------------------- 7 inversion / voicing
@@ -360,8 +395,39 @@ static void testDefaults()
     // User chords: User 1 = 7sus4 by default.
     Settings u; u.manual = true; u.quality = 8;
     CHECK (str (pitches (buildChord (u, 60))) == "60 65 67 70 ", "User 1 default 7sus4");
-    u.user[0][0] = 7; u.user[0][1] = 2; u.user[0][2] = 0;   // unsorted, with a unison
-    CHECK (str (pitches (buildChord (u, 60))) == "60 60 62 67 ", "user chord sorted, unison kept: %s", str (pitches (buildChord (u, 60))).c_str());
+    u.user[0][0] = 7; u.user[0][1] = 2; u.user[0][2] = 0;   // unsorted, one slot empty (0 = no note)
+    CHECK (str (pitches (buildChord (u, 60))) == "60 62 67 ", "user chord sorted, empty slot left out: %s", str (pitches (buildChord (u, 60))).c_str());
+    u.user[0][0] = 0; u.user[0][1] = 0; u.user[0][2] = 0;
+    CHECK (str (pitches (buildChord (u, 60))) == "60 ", "user chord with nothing picked: the root alone");
+    u.user[0][0] = 4; u.user[0][1] = 0; u.user[0][2] = 0; u.inversion = 1;
+    CHECK (str (pitches (buildChord (u, 60))) == "64 72 ", "two-note user chord, 1st inversion: %s", str (pitches (buildChord (u, 60))).c_str());
+    u.inversion = 3;   // each step moves the lowest note up an octave: 3 steps on 2 notes
+    CHECK (str (pitches (buildChord (u, 60))) == "76 84 ", "two-note user chord, 3rd inversion: %s", str (pitches (buildChord (u, 60))).c_str());
+    u.inversion = 0;
+    // A three-note user chord (C E G): drops count from the top, a drop with no note to move is left out.
+    u.user[0][0] = 4; u.user[0][1] = 7; u.user[0][2] = 0;
+    const char* triad[4] = { "60 64 67 ", "52 60 67 ", "48 64 67 ", "52 60 67 " };   // close, drop 2, drop 3, spread
+    for (int v = 0; v < 4; ++v)
+    {
+        u.voicing = v;
+        CHECK (str (pitches (buildChord (u, 60))) == triad[v], "triad voicing %d: %s expected %s", v, str (pitches (buildChord (u, 60))).c_str(), triad[v]);
+    }
+    u.voicing = 0;
+    // Voice labels of a user chord follow its slots: a = 3, b = 5, c = 7 (the editor keeps them low to high).
+    u.user[0][0] = 3; u.user[0][1] = 8; u.user[0][2] = 0;
+    {
+        const Chord c = buildChord (u, 60);
+        CHECK (c.count == 3 && c.voice[0] == 0 && c.voice[1] == 1 && c.voice[2] == 2, "user chord voices R 3 5");
+        u.voiceOn[2] = false;   // the "5" switch removes slot b
+        CHECK (str (pitches (buildChord (u, 60))) == "60 63 ", "user chord, voice 5 off: %s", str (pitches (buildChord (u, 60))).c_str());
+        u.voiceOn[3] = false;   // the "7" switch: slot c is empty, nothing changes
+        CHECK (str (pitches (buildChord (u, 60))) == "60 63 ", "user chord, empty voice 7 off");
+    }
+    // Voice switches leave out voices after inversion and voicing (the chord is built with all four first).
+    Settings w; w.inversion = 1; w.voicing = 1; w.voiceOn[0] = false;   // Cmaj7 1st inversion drop 2 = 59 64 67 72
+    CHECK (str (pitches (buildChord (w, 60))) == "59 64 67 ", "1st inversion drop 2, root off: %s", str (pitches (buildChord (w, 60))).c_str());
+    Settings none; for (auto& v : none.voiceOn) v = false;
+    CHECK (buildChord (none, 60).count == 0, "every voice off: no notes");
     // Key: D Dorian = C Ionian's notes, its I chord is Dm7.
     Settings d; d.key = 2; d.mode = 1;
     CHECK (name (d, 62) == "Dm7", "D Dorian I: %s", name (d, 62).c_str());
@@ -381,13 +447,19 @@ static void testRange()
         s.inversion = (int) (rng() % 4); s.voicing = (int) (rng() % 4);
         s.scaleSteps = (int) (rng() % 29) - 14; s.chordShift = (int) (rng() % 49) - 24;
         s.playMode = (int) (rng() % 2); s.scale = (int) (rng() % 29);
-        int enabled = 0;
-        for (auto& v : s.voiceOn) { v = (rng() % 4) != 0; enabled += v ? 1 : 0; }
+        for (auto& v : s.voiceOn) v = (rng() % 4) != 0;
         for (auto& uc : s.user) for (int& x : uc) x = (int) (rng() % 12);
         for (int n = 0; n < 128; ++n)
         {
             const Chord c = buildChord (s, n);
-            CHECK (c.count == enabled, "voice count");
+            int expected = s.voiceOn[0] ? 1 : 0;   // the root, plus each switched-on voice that has a note
+            for (int i = 0; i < 3; ++i)
+            {
+                const int iv = c.quality < kNumBuiltIn ? kQualityIntervals[c.quality][i] : s.user[c.quality - kNumBuiltIn][i];
+                expected += (iv != 0 && s.voiceOn[i + 1]) ? 1 : 0;
+            }
+            CHECK (c.count == expected, "voice count %d expected %d", c.count, expected);
+            for (int k = 0; k < c.count; ++k) CHECK (s.voiceOn[c.voice[k]], "a switched-off voice sounds");
             for (int k = 0; k < c.count; ++k) CHECK (c.pitch[k] >= 0 && c.pitch[k] <= 127, "pitch %d out of range", c.pitch[k]);
             // Moved by whole octaves only: the pitch class is the unfolded one.
         }
@@ -485,6 +557,32 @@ static void testNoteHandling()
         e.allOff (0, out);
         CHECK (out.sounding() == 0 && out.errors == 0 && e.heldKeyCount() == 0 && e.soundingCount() == 0, "everything off");
     }
+    {   // every voice switched off: the key sends nothing, and its release sends nothing (no stray note-off)
+        NoteEngine e; ModelSink out;
+        Settings none; for (auto& v : none.voiceOn) v = false;
+        e.noteOn (0, 60, 100, 0, none, out);
+        CHECK (out.events.empty(), "no voices: nothing sent");
+        CHECK (e.noteOff (0, 60, 0, 0, out) && out.events.empty(), "no voices: the release is swallowed");
+        // A voice switched back on while that key is held: its release still sends nothing; the next key sounds.
+        e.noteOn (0, 60, 100, 0, none, out);
+        e.noteOn (0, 62, 100, 0, s, out);
+        CHECK (out.events.size() == 4, "next key with voices on: 4 notes");
+        e.noteOff (0, 60, 0, 0, out);
+        CHECK (out.events.size() == 4, "the silent key's release sends nothing");
+        e.noteOff (0, 62, 0, 0, out);
+        CHECK (out.sounding() == 0 && out.errors == 0, "all off");
+    }
+    {   // Perform and Quantise on the same pitch while held: shared, counted once
+        NoteEngine e; ModelSink out;
+        Settings perf; perf.playMode = 1;
+        e.noteOn (0, 61, 100, 0, s, out);      // Quantise: C#3 -> Cmaj7 (60 64 67 71)
+        e.noteOn (0, 60, 100, 0, perf, out);   // Perform: C3 -> Cmaj7, the same four pitches
+        CHECK (out.events.size() == 4, "shared pitches across play modes: 4 note-ons (%d)", (int) out.events.size());
+        e.noteOff (0, 61, 0, 0, out);
+        CHECK (out.events.size() == 4, "first release: still held by the other key");
+        e.noteOff (0, 60, 0, 0, out);
+        CHECK (out.events.size() == 8 && out.sounding() == 0 && out.errors == 0, "second release: all off");
+    }
 }
 
 // ---------------------------------------------------------------------------------------------- 11 fuzz
@@ -524,6 +622,15 @@ static void testFuzz()
                     case 9: s.scale = (int) (rng() % 29); break;
                     case 10: s.voiceOn[rng() % 4] = rng() & 1; break;
                     default: s.user[rng() % 4][rng() % 3] = (int) (rng() % 12); break;
+                }
+                if (rng() % 8 == 0)
+                {   // milestone 2's controls, harder: whole user chords (empty slots too), all voices off and on
+                    switch (rng() % 3)
+                    {
+                        case 0: for (int& x : s.user[rng() % 4]) x = (rng() % 3 == 0) ? 0 : (int) (rng() % 12); break;
+                        case 1: for (bool& v : s.voiceOn) v = (rng() % 3) != 0; break;
+                        default: s.manual = true; s.quality = 8 + (int) (rng() % 4); s.playMode = (int) (rng() % 2); break;
+                    }
                 }
             }
             else if (r < 97)  e.polyPressure (ch, note, (int) (rng() % 128), 0, out);

@@ -32,9 +32,10 @@ namespace continuo
         int  scaleSteps = 0;      // -14..14: moves the played note by notes of the scale before the chord is built
         int  chordShift = 0;      // -24..24 semitones: moves the finished chord
         int  playMode   = 0;      // 0 = Quantise (snap to the scale), 1 = Perform (notes as played)
-        int  scale      = 0;      // 0 = Off (the mode's own notes), 1..28 = the 28 scales
-        bool voiceOn[4] = { true, true, true, true };   // R, 3, 5, 7
-        int  user[kNumUser][3] = { { 5, 7, 10 }, { 2, 7, 10 }, { 4, 7, 9 }, { 3, 7, 9 } };   // semitones above root
+        int  scale      = 0;      // 0 = Off (the mode's own notes), 1..28 = the 28 scales. Quantise only.
+        bool voiceOn[4] = { true, true, true, true };   // R, 3, 5, 7: switched-off voices are left out at the end
+        // User chords: semitones above the root, 1..11; 0 = empty slot (no note). Slots a, b, c are voices 3, 5, 7.
+        int  user[kNumUser][3] = { { 5, 7, 10 }, { 2, 7, 10 }, { 4, 7, 9 }, { 3, 7, 9 } };
     };
 
     struct Chord
@@ -48,7 +49,8 @@ namespace continuo
         int  borrowedFrom = -1;    // Auto only: the mode the chord comes from (== mode for notes of the mode)
     };
 
-    // The mask the played note snaps to and steps through: the Scale menu's scale, or the mode's own notes when Off.
+    // The mask the played note snaps to and steps through: the Scale menu's scale in Quantise mode, otherwise (Scale
+    // Off, or Perform mode) the mode's own notes.
     int inputMask (const Settings& s);
 
     Chord buildChord (const Settings& s, int inputNote);
