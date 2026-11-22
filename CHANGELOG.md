@@ -1,6 +1,13 @@
 # Changelog
 
-## 0.2.0 — milestone 2 (built 2026-11-21, waiting for the Logic test)
+## 0.2.0 — milestone 2 (built and tested in Logic 2026-11-21)
+
+- Logic test result (Bryn, Intel Mac, macOS 12.7.8, Logic 10.7.8): every step worked perfectly: panel live at 0.2.0,
+  Perform (C#3 gives Dbmaj7, Scale dimmed), Quantise with Blues (E3 gives Ebmaj7), voice switches, voice switched off
+  while held (nothing ringing), user chord editor (C7 from User 1), changes while held (nothing ringing), save and
+  reopen. Also reported: automating Inversion and Voicing works very well; resizing keeps the panel in proportion.
+  CI (run 44978885031): engine test 7,570,047 checks, plugin-layer check 325 checks, auval succeeded (aumi),
+  pluginval level 5 passed (AU and VST3).
 
 - Milestone 2's controls are live; the bottom block of the panel is no longer dimmed or tagged. Nothing else on the
   panel changed, and no control was renamed, reordered, re-ranged or removed (golden list identical to 0.1.0).

@@ -5,8 +5,17 @@ inspired by the Instruō harmonàig four-voice diatonic harmonic quantiser. It i
 artwork, and is not affiliated with Instruō. The harmonàig is an analog module with no published firmware; its manual
 was used only to understand what the controls do. The mode and chord tables were built from music theory.
 
-Status: **milestone 2 of 2 built (version 0.2.0), waiting for the Logic test on the Intel Mac.** Milestone 1 (0.1.0)
-was tested in Logic on 2026-11-21 on both Macs.
+Status: **finished. Milestone 2 of 2 done (version 0.2.0, tested in Logic on 2026-11-21 on the Intel Mac).**
+Milestone 1 (0.1.0) was tested in Logic on 2026-11-21 on both Macs.
+
+Milestone 2 test result (Bryn, Intel Mac with macOS 12.7.8 and Logic 10.7.8): every step worked perfectly: version
+0.2.0 loads with the bottom block live and no tag; Perform gives Dbmaj7 from C#3 with the Scale menu dimmed; Quantise
+with Blues snaps E3 to Ebmaj7; voice switches drop voices, and switching R off while a chord is held leaves nothing
+ringing; the user chord editor (User 1 edited to C7) plays what the strip shows; changes while a chord is held
+(strip key, Perform, voice switch) leave nothing ringing; settings and the user chord survive save and reopen. Also
+reported: automating Inversion and Voicing in Logic works very well, and resizing the panel keeps everything in
+proportion. CI (run 44978885031): engine test 7,570,047 checks, plugin-layer check 325 checks, auval succeeded (aumi),
+pluginval level 5 passed (AU and VST3).
 
 Milestone 1 test result (Bryn, M4 Mac mini with Logic 11.2.2 and Intel Mac with Logic 10.7.8): every step worked as
 described on both Macs: installs and loads in a MIDI FX slot, panel as drawn; C3 gives Cmaj7 and C#3 the same chord;
