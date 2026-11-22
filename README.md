@@ -5,7 +5,14 @@ inspired by the Instruō harmonàig four-voice diatonic harmonic quantiser. It i
 artwork, and is not affiliated with Instruō. The harmonàig is an analog module with no published firmware; its manual
 was used only to understand what the controls do. The mode and chord tables were built from music theory.
 
-Status: **milestone 1 of 2 built (version 0.1.0), waiting for the Logic test.**
+Status: **milestone 1 of 2 done (version 0.1.0, tested in Logic on 2026-11-21 on both Macs).** Milestone 2 is next.
+
+Milestone 1 test result (Bryn, M4 Mac mini with Logic 11.2.2 and Intel Mac with Logic 10.7.8): every step worked as
+described on both Macs: installs and loads in a MIDI FX slot, panel as drawn; C3 gives Cmaj7 and C#3 the same chord;
+Mode, Inversion, Voicing, Manual Quality, Scale steps and Chord shift each change the next chord; changing settings
+while a chord is held leaves it unchanged and nothing rings on after release; Stop during a held chord silences it;
+bypass while held, then release, silences it, and a note played while bypassed passes through alone; removing the
+plugin while a chord is held left nothing sounding; settings survive save and reopen.
 
 ## What it does (milestone 1)
 
@@ -51,8 +58,8 @@ and mode. Defaults: Key C, Ionian, Chord Auto, Root position, Close voicing. C3 
   every note the plugin has sent. The key's later release is then swallowed, so no stray note-off follows.
 - **Bypass:** if Logic runs the plugin's bypass path, releasing a held key still ends its chord, and notes played while
   bypassed pass straight through (and their releases too, even after bypass is switched off).
-- **Removed while notes are held:** once removed, Logic no longer runs the plugin, so it cannot send anything. What
-  happens then is up to Logic (milestone 1 test step).
+- **Removed while notes are held:** once removed, Logic no longer runs the plugin, so it cannot send anything; in the
+  milestone 1 test Logic left nothing sounding (both Macs).
 - Zero latency, sample-accurate: every note keeps the sample position, channel and velocity of the note played
   (note-offs carry the release velocity). Controllers, pitch bend, channel pressure, program changes and everything
   else pass on unchanged, in order. Poly aftertouch on a held key is copied to each of its chord notes.

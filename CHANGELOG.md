@@ -1,6 +1,12 @@
 # Changelog
 
-## 0.1.0 — milestone 1 (built 2026-11-21, waiting for the Logic test)
+## 0.1.0 — milestone 1 (built and tested in Logic 2026-11-21)
+
+- Logic test result (Bryn, both Macs: M4 Mac mini, macOS Tahoe, Logic 11.2.2; Intel Mac, macOS 12.7.8, Logic 10.7.8):
+  every step worked as described: install and load as a MIDI effect, panel, default Cmaj7 and C#3 snapping, every
+  control changing the next chord, changes while held, transport stop, bypass while held, removal while held (nothing
+  left sounding), save and reopen. CI (run 44973357003): engine test 6,052,038 checks, plugin-layer check 209 checks,
+  auval succeeded (aumi), pluginval level 5 passed (AU and VST3).
 
 - First build: repo layout, build workflow (engine self-test, plugin-layer check with panel pictures, universal AU +
   VST3, ad-hoc signing, auval as a MIDI effect, pluginval, package with installer and INSTALL.txt, private draft
