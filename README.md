@@ -1,0 +1,176 @@
+# Continuo
+
+An original AU MIDI effect for Logic Pro: one note in, a chord of up to four notes out (root, 3rd, 5th, 7th),
+inspired by the Instruō harmonàig four-voice diatonic harmonic quantiser. It is not a copy, contains no Instruō code or
+artwork, and is not affiliated with Instruō. The harmonàig is an analog module with no published firmware; its manual
+was used only to understand what the controls do. The mode and chord tables were built from music theory.
+
+Status: **milestone 1 of 2 built (version 0.1.0), waiting for the Logic test.**
+
+## What it does (milestone 1)
+
+Put Continuo in a **MIDI FX slot** above any instrument and play: every note becomes a seventh chord of the chosen key
+and mode. Defaults: Key C, Ionian, Chord Auto, Root position, Close voicing. C3 plays Cmaj7 (C3 E3 G3 B3).
+
+- **Key** (C to B) and **Mode**: the seven modes of the major scale (Ionian, Dorian, Phrygian, Lydian, Mixolydian,
+  Aeolian, Locrian) and the seven modes of the harmonic minor scale (Aeolian #7, Locrian #6, Ionian #5, Dorian #4,
+  Phrygian #3, Lydian #2, Ultralocrian). The hardware is always in C; Key picks the tonal centre.
+- **Quantise** (the hardware's default global mode): every note you play is moved to the nearest note of the mode
+  (a note exactly between two goes down), so every key gives a chord of the mode. C#3 in C Ionian plays Cmaj7.
+- **Chord: Auto** builds the chord by stacking thirds on that scale degree (C Ionian: Cmaj7, Dm7, Em7, Fmaj7, G7, Am7,
+  Bm7b5). **Chord: Manual** uses the **Quality** menu instead, in the hardware knob's order: mMaj7, dim7, m7b5, m7, 7,
+  maj7, maj7#5, 7#5, User 1 to User 4. The user chords already sound (User 1 = 7sus4, User 2 = 7sus2, User 3 = 6,
+  User 4 = m6); their editor arrives in milestone 2.
+- **Inversion** (Root, 1st, 2nd, 3rd): each step moves the lowest note up an octave. In root position the note played
+  is the lowest note.
+- **Voicing** (Close, Drop 2, Drop 3, Spread): Drop 2 moves the second note from the top down an octave, Drop 3 the
+  third from the top. **Spread** = drop 2 and 4 (the second and the fourth from the top down an octave). This is my
+  reading of the manual's "Open voicing" (a variation on Drop 2 with one more tone moved by an octave).
+- **Transpose**, two knobs, both available all the time (0 = off). They replace the hardware's three-way Transpose
+  button:
+  - **Scale steps** (-14 to +14, the hardware's Quantised Offset): moves the played note up or down by that many notes
+    of the scale before the chord is built, so the chord changes with it. +7 is one octave in a seven-note mode.
+  - **Chord shift** (-24 to +24 semitones, the hardware's Global Quantised Offset): moves the finished chord.
+  - The hardware's Global Fine Tune is left out: MIDI notes have no fine pitch. Pitch bend passes on to the instrument.
+- **The panel** shows, live: the note coming in, the scale degree, the chord name, a three-octave keyboard strip with
+  the chord's notes coloured R / 3 / 5 / 7 (the note played is marked with a dot), and the four note names. On the
+  left, the seven chords of the current key and mode, with the one being played lit. When all keys are up the last
+  chord stays, dimmed. Note names follow Logic (C3 = middle C) and are spelled for the key and mode (G harmonic minor
+  shows F#, not Gb). Milestone 2's controls are shown dimmed, tagged "arrives in milestone 2".
+
+## Note handling (no stuck notes)
+
+- Every note-off comes from a record of the notes actually sent at note-on, never from the current settings.
+- **Changes while notes are held:** a held chord keeps sounding until its key is released; the new setting applies
+  from the next note. Changing or automating any control never sends a note.
+- Two keys that give the same pitch on the same channel share one counted note: one note-on, and the note-off only
+  when the last of them is released (C3 and C#3 in Quantise play the same chord once).
+- The same key pressed again without a release first ends its previous chord (note-offs first, then the new
+  note-ons, at the same sample).
+- **Transport stop**, the plugin being **reset** by Logic, and an incoming **All Notes Off / All Sound Off** switch off
+  every note the plugin has sent. The key's later release is then swallowed, so no stray note-off follows.
+- **Bypass:** if Logic runs the plugin's bypass path, releasing a held key still ends its chord, and notes played while
+  bypassed pass straight through (and their releases too, even after bypass is switched off).
+- **Removed while notes are held:** once removed, Logic no longer runs the plugin, so it cannot send anything. What
+  happens then is up to Logic (milestone 1 test step).
+- Zero latency, sample-accurate: every note keeps the sample position, channel and velocity of the note played
+  (note-offs carry the release velocity). Controllers, pitch bend, channel pressure, program changes and everything
+  else pass on unchanged, in order. Poly aftertouch on a held key is copied to each of its chord notes.
+- Output notes outside 0 to 127 are moved by whole octaves into range, never wrapped round.
+
+## Where the manual and music theory disagree
+
+1. **The harmonic-minor chord charts (manual pages 39-40):** four of the seven are copies of Ionian-mode charts:
+   Dorian #4 repeats Lydian's, Phrygian #3 repeats Mixolydian's, Lydian #2 repeats Aeolian's, Super Locrian repeats
+   Locrian's. Continuo uses the theory. In C:
+   - Dorian #4: Cm7, D7, Ebmaj7, F#dim7, GmMaj7, Am7b5, Bbmaj7#5
+   - Phrygian #3: C7, Dbmaj7, Edim7, FmMaj7, Gm7b5, Abmaj7#5, Bbm7
+   - Lydian #2: Cmaj7, D#dim7, EmMaj7, F#m7b5, Gmaj7#5, Am7, B7
+   - Ultralocrian: Cdim7, DbmMaj7, Ebm7b5, Fbmaj7#5, Gbm7, Ab7, Amaj7
+2. **The name of the 7th harmonic-minor mode:** theory calls it Ultralocrian (Super Locrian bb7). "Super Locrian"
+   usually means the 7th mode of the melodic minor, a different scale. The menu says "Ultralocrian (Super Locrian bb7)".
+3. Smaller slips: the Lydian chart labels its 7th chord m7b5 although the notes drawn are Bm7 (which is right); the
+   Ionian #5 chart has a leftover "bIIIΔ7???" label.
+4. The Ionian-modes table (page 36) and the charts of Aeolian #7, Locrian #6 and Ionian #5 agree with the theory for
+   the notes of each mode.
+5. **Notes outside the mode** (used from milestone 2, in Perform mode or with a Scale that has notes outside the mode):
+   the manual says these chords were partly chosen by "what sounded best". Continuo's rule from theory: the chord the
+   note has in the nearest mode on the same key that contains it (fewest notes different; on a tie the earlier mode in
+   the menu). It agrees with the manual for 35 of the 50 such chords that could be checked. Example, C Ionian: Db =
+   Dbmaj7, Eb = Ebmaj7, F# = F#m7b5, Ab = Abdim7, Bb = Bbmaj7.
+
+## The controls (fixed from 0.1.0)
+
+Ids, order, ranges and menus never change; anything new is added at the end. `check/golden/` holds the list as shipped
+and a project saved by 0.1.0.
+
+| # | Control | Range | Default | Works from |
+|---|---|---|---|---|
+| 1 | Key | C to B | C | 0.1.0 |
+| 2 | Mode | 14 modes | Ionian | 0.1.0 |
+| 3 | Chord | Auto / Manual | Auto | 0.1.0 |
+| 4 | Quality | 8 qualities, User 1-4 | Major 7th | 0.1.0 |
+| 5 | Inversion | Root, 1st, 2nd, 3rd | Root | 0.1.0 |
+| 6 | Voicing | Close, Drop 2, Drop 3, Spread | Close | 0.1.0 |
+| 7 | Scale Steps | -14 to +14 | 0 | 0.1.0 |
+| 8 | Chord Shift | -24 to +24 semitones | 0 | 0.1.0 |
+| 9 | Play Mode | Quantise / Perform | Quantise | milestone 2 |
+| 10 | Scale | Off (mode notes) + the 28 scales | Off | milestone 2 |
+| 11-14 | Voice R, 3, 5, 7 | on / off | on | milestone 2 |
+| 15-26 | User 1-4, 2nd / 3rd / 4th note | 0 to 11 semitones above the root | 7sus4, 7sus2, 6, m6 | sound from 0.1.0, editor in milestone 2 |
+
+## Coming in milestone 2
+
+- **Play mode: Perform**: notes are used exactly as played; notes outside the mode get the borrowed chord above.
+- **Scale** (Off + the same 28 scales as the other particledots plugins): which notes your playing snaps to in Quantise
+  mode (the hardware's 12 keyboard buttons). Chords are always built from the 14 modes. No effect in Perform mode.
+- **Voices** R / 3 / 5 / 7 on or off (the hardware's "not patching an output"). The chord is built with all four, then
+  the switched-off voices are left out.
+- **User chord editor**: pick up to three notes above the root on a 12-key strip, for each of the four slots.
+
+## Later (not planned; only built if asked)
+
+- Live re-voice: changing a setting re-voices held chords at once (the hardware's live mode audition).
+- Random inversion / voicing per note (the manual's sample-and-hold patch example).
+- Each voice on its own MIDI channel (the hardware's separate outputs).
+- Input scaling / mirror (the hardware's CV attenuverter).
+- Automatic smooth voice leading.
+
+## Left out
+
+Slew (MIDI notes can't glide; use the instrument's glide), the gate output (chord notes start and stop with the key),
+Global Fine Tune, Unison mode and the calibration trimmers.
+
+## Folders
+
+| Folder | What it is |
+|---|---|
+| `engine/` | The engine. Plain C++, no plugin code: modes, chords, voicings, note spelling, and the note handling (what was sent, shared notes, all-off). Reusable for later plugins. |
+| `plugin/` | The plugin wrapper: what Logic sees (an AU MIDI effect), the list of controls (`Parameters`), and the panel (`PluginEditor`, `Style`). |
+| `check/` | `ContinuoCheck`: a console program that tests the plugin layer without a host; `golden/` holds the 0.1.0 control list and saved state. |
+| `tools/install/` | The same installer as the other particledots plugins (unchanged). |
+| `.github/workflows/` | The automatic build. |
+
+## Checks run on every push
+
+- **Engine self-test** (6,052,038 checks): the 14 modes and their 98 chords against lists typed in from theory; the
+  harmonic-minor modes by chord name; spelling in every key and mode; borrowed chords; snapping and scale steps for
+  every note, key and scale; all 16 inversion / voicing combinations of Cmaj7 against written examples, and every
+  quality keeps its notes; defaults; every note 0-127 with thousands of random settings stays in range; shared pitches,
+  changes while held, the same key twice, velocity 0, channels, poly aftertouch, all-off; and a stuck-note fuzz of about
+  500,000 random events (every note-on matched by exactly one note-off, nothing left sounding).
+- **Plugin-layer check** (`ContinuoCheck`, 209 checks): golden control list; the 0.1.0 saved state restores every
+  control; MIDI-effect flags, no audio buses, no latency; the MIDI path (default chord, channel / velocity / sample
+  position, pass-through and order, offs from the record, 0- and 1-sample blocks); automating every control through
+  every value, with and without held chords, sends no notes; transport stop, reset, releaseResources, prepareToPlay,
+  All Notes Off and bypass while held; a stuck-note fuzz through the real plugin, with and without bypass (18,000
+  blocks each); the panel opens, draws and resizes. The run also uploads pictures of the panel.
+- **macOS build**: universal binary (Apple Silicon + Intel), ad-hoc signing, Apple's `auval -v aumi Cnto Pdot`,
+  pluginval at strictness 5 (AU and VST3), and the package.
+
+## Getting the plugin
+
+1. Open the **Actions** tab of this repo and click the latest **Build Continuo** run.
+2. At the bottom, under **Artifacts**, download **Continuo-macOS** and unzip it (twice: the download is a zip
+   containing `Continuo-macOS.zip`).
+3. Inside the `Continuo-macOS` folder are `Continuo.component`, `Continuo.vst3`, `INSTALL.txt`, `auval.log`, the
+   pluginval logs and `Install-Unofficial-Plugin.command`.
+4. In Terminal, once, clear the download block: `xattr -dr com.apple.quarantine ~/Downloads/Continuo-macOS/*`
+   (adjust the path if you unzipped elsewhere).
+5. **Easy install (Logic, Audio Unit):** double-click `Install-Unofficial-Plugin.command`. It asks for your Mac
+   password once, installs the AU for all users and restarts the AU registrar.
+6. Restart Logic. If it was already scanned, Logic Pro > Settings > Plug-In Manager > Reset & Rescan Selection.
+
+Continuo is a MIDI effect: on a Software Instrument track, click an empty **MIDI FX** slot (above the instrument) >
+**Audio Units > particledots > Continuo**. The same package also sits in a private draft release of this repo.
+
+## Notes
+
+- Built as a universal binary (Apple Silicon and Intel), macOS 11 or newer. Test machines: M4 Mac mini (macOS Tahoe,
+  Logic Pro 11.2.2) and an Intel Mac (macOS 12.7.8, Logic Pro 10.7.8).
+- Signed ad-hoc only (no Apple Developer account), hence the quarantine step above.
+- Fixed identifiers (never to be changed): name Continuo, bundle id `com.particledots.continuo`, manufacturer code
+  `Pdot`, plugin code `Cnto`, AU type MIDI effect (`aumi`). Internal name `Continuo`. Declared as a MIDI effect the same
+  way as dotriaconta-tone (CHOMPI repo, `wt8-plugin` branch).
+- The VST3 is built too; Logic uses only the AU, and the installer installs only the AU.
+- Double-click a knob to return it to its default; drag the bottom-right corner to resize the window.
