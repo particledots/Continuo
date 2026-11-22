@@ -152,6 +152,12 @@ by 0.1.0 and 0.2.0 (identical) and a project saved by each; every build checks b
 - Each voice on its own MIDI channel (the hardware's separate outputs).
 - Input scaling / mirror (the hardware's CV attenuverter).
 - Automatic smooth voice leading.
+- Fuller chords: stack thirds up the mode or scale for 9ths, 11ths and 13ths (up to seven notes), with more voice switches, a longer keyboard strip and a longer user chord editor.
+- Strum: the chord notes start a few milliseconds or steps apart, forwards only from the key press (no latency); releasing the key mid-strum must never leave a stuck note.
+- Voice step: one chord note per key press, moving to the next voice with each new note (up, down, up-and-down or random), like the hardware's sequential switch. The Voice R / 3 / 5 / 7 switches choose which voices take part. No clock of its own, so it works with a repeating note from Logic's Step Sequencer or a Scripter generator.
+- Per-voice chance: each of the four voices gets a probability of sounding.
+- Real arpeggiator (only if Logic's own Arpeggiator in the MIDI FX slots is not enough): its own clock locked to the host tempo and transport; a separate chat of its own because of the extra stuck-note testing.
+- Idea, not built: put a Scripter generator (Markov or Euclidean) before Continuo in the MIDI FX slots for generative chord progressions; not yet tried in Logic.
 
 ## Left out
 
