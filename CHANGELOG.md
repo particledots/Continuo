@@ -1,6 +1,11 @@
 # Changelog
 
-## 0.3.0 — voice motion (built 2026-11-29; waiting for its test in Logic)
+## 0.3.0 — voice motion (built and tested in Logic 2026-11-29)
+
+- Logic test result (Bryn, Intel Mac, macOS 12.7.8, Logic 10.7.8): every step worked: panel and header, Voice Step up and down,
+  Smooth voice leading (common notes kept as chords change), Chance, Random Inversion, nothing ringing after changes while held
+  and a stop, settings kept after save and reopen. CI (run 46291880396): engine test 7,623,349 checks, plugin-layer check 551
+  checks, auval succeeded (aumi), pluginval level 5 passed (AU and VST3).
 
 - New controls, added at the end of the list (ParameterID version 2; the first 26 are unchanged): Voice Step (Off, Up, Down,
   Up-Down, Random), Voice Leading (Off, Smooth), Random Inversion, Random Voicing, Chance Root / 3rd / 5th / 7th (0-100 %).

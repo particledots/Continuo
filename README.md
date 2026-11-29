@@ -5,8 +5,14 @@ inspired by the Instruō harmonàig four-voice diatonic harmonic quantiser. It i
 artwork, and is not affiliated with Instruō. The harmonàig is an analog module with no published firmware; its manual
 was used only to understand what the controls do. The mode and chord tables were built from music theory.
 
-Status: **version 0.3.0 (2026-11-29) is built and waiting for its test in Logic** (see "Voice motion (0.3.0)"). Before it: **milestone 2 of 2 done (version 0.2.0, tested in Logic on 2026-11-21 on the Intel Mac).** Version 0.2.1
+Status: **version 0.3.0 (2026-11-29, voice motion; tested in Logic on the Intel Mac on 2026-11-29) is finished** (see "Voice motion (0.3.0)"). Before it: **milestone 2 of 2 done (version 0.2.0, tested in Logic on 2026-11-21 on the Intel Mac).** Version 0.2.1
 (2026-11-29) is a look-only restyle of the panel (see "The panel (0.2.1)"), tested in Logic on the Intel Mac on 2026-11-29.
+
+0.3.0 test result (Bryn, Intel Mac with macOS 12.7.8 and Logic 10.7.8): all seven test steps worked: new panel row and header,
+Voice Step up and down in the right order, Smooth voice leading (Inversion dims; chords sit close together, with common notes kept
+as one chord moves to the next), Chance on the 5th never sounding it, Random Inversion varying, nothing ringing after changes while
+held and a stop, and the settings kept after save and reopen. Bryn's verdict: "what a great set of enhancements". CI (run
+46291880396): engine test 7,623,349 checks, plugin-layer check 551 checks, auval succeeded (aumi), pluginval level 5 passed (AU and VST3).
 
 0.2.1 test result (Bryn, Intel Mac with macOS 12.7.8 and Logic 10.7.8): all six test steps passed and the panel "looks great":
 installs and loads, new look as in the approved mock-up, Em7 from E3 with the lit chord row and its line, Quality and Scale
