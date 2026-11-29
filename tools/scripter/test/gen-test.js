@@ -30,12 +30,19 @@ function state (out) { const on = {}, bad = []; for (const e of out) { const k =
     if (e.constructor.name === 'NoteOn') { if (on[k]) bad.push ('on twice'); on[k] = 1; } else { if (! on[k]) bad.push ('off w/o on'); delete on[k]; } }
     return { n: Object.keys (on).length, bad }; }
 
-for (const file of ['Continuo-Markov.js', 'Continuo-Euclid.js'])
+for (const file of ['Continuo-Markov-Melody.js', 'Continuo-Euclid-Rhythm.js'])
 for (const drop of [false, true])
+for (const shareNote of [false, true])
 for (let seed = 1; seed <= 40; ++seed)
 {
     const h = run (S + file, seed, drop);
-    h.P['Rate'] = Math.floor (h.rnd() * 6);
+    const randomise = () => { for (const p of h.ctx.PluginParameters) {
+        if (p.type === 'momentary') continue;
+        if (shareNote && /Note$/.test (p.name)) { h.P[p.name] = 40; continue; }
+        if (p.type === 'menu') h.P[p.name] = Math.floor (h.rnd() * p.valueStrings.length);
+        else if (p.type === 'checkbox') h.P[p.name] = h.rnd() < 0.8 ? 1 : 0;
+        else h.P[p.name] = Math.round (p.minValue + h.rnd() * (p.maxValue - p.minValue)); } };
+    randomise();
     h.play (true);
     for (let i = 0; i < 1500; ++i)
     {
@@ -43,13 +50,10 @@ for (let seed = 1; seed <= 40; ++seed)
         if (r < 0.004) { h.play (false); for (let j = 0; j < 20; ++j) h.block(); h.play (true); }
         else if (r < 0.008) h.jump (Math.floor (h.rnd() * 16));              // loop / locate
         else if (r < 0.010) h.reset();
-        else if (r < 0.04) { h.P['Gate'] = 10 + Math.floor (h.rnd() * 91); h.P['Rate'] = Math.floor (h.rnd() * 6); h.P['Steps'] = 1 + Math.floor (h.rnd() * 32); h.P['Hits'] = Math.floor (h.rnd() * 33);
-            h.P['Rotate'] = Math.floor (h.rnd() * 32); h.P['Scale'] = Math.floor (h.rnd() * 5); h.P['Pitch'] = Math.floor (h.rnd() * 5); h.P['Pitch range'] = 1 + Math.floor (h.rnd() * 14);
-            h.P['Octaves'] = 1 + Math.floor (h.rnd() * 4); h.P['Root note'] = 36 + Math.floor (h.rnd() * 49); h.P['Repeat'] = Math.floor (h.rnd() * 101); }
+        else if (r < 0.04) randomise();
         h.block (5 + Math.floor (h.rnd() * 40));
         const st = state (h.out);
-        if (st.bad.length && ! global.shown) { global.shown = 1; console.log (JSON.stringify (h.out.slice (-8).map (e => [e.constructor.name.slice(4), e.pitch, +e.beat.toFixed(4)])), 'beat', h.beat(), 'rate', h.P['Rate'], 'gate', h.P['Gate']); }
-        CHECK (st.bad.length === 0, file + ' seed ' + seed + ': ' + st.bad[0]);
+        CHECK (st.bad.length === 0, file + ' seed ' + seed + (shareNote ? ' shared note' : '') + ': ' + st.bad[0]);
         if (st.bad.length) break;
     }
     h.play (false);
@@ -58,7 +62,7 @@ for (let seed = 1; seed <= 40; ++seed)
     CHECK (h.out.every (e => e.pitch >= 0 && e.pitch <= 127), file + ' range');
 }
 // Euclid shape
-{ const h = run (S + 'Continuo-Euclid.js', 1, false); h.P['Pitch'] = 0; h.play (true);
+{ const h = run (S + 'Continuo-Euclid-Rhythm.js', 1, false); for (const k of ['V2 Enabled','V3 Enabled','V4 Enabled']) h.P[k] = 0; h.P['V1 Hits'] = 5; h.P['V1 Steps'] = 16; h.P['V1 Rate'] = 3; h.play (true);
   for (let i = 0; i < 800; ++i) h.block (10);                                       // 8 s = 16 beats = 64 sixteenths
   const ons = h.out.filter (e => e.constructor.name === 'NoteOn').length;
   CHECK (ons === 20, 'Euclid 5 hits in 16 steps over 4 bars = 20, got ' + ons); }
