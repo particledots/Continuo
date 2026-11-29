@@ -6,7 +6,12 @@ artwork, and is not affiliated with Instruō. The harmonàig is an analog module
 was used only to understand what the controls do. The mode and chord tables were built from music theory.
 
 Status: **finished. Milestone 2 of 2 done (version 0.2.0, tested in Logic on 2026-11-21 on the Intel Mac).** Version 0.2.1
-(2026-11-29) is a look-only restyle of the panel (see "The panel (0.2.1)"); it is waiting for a test in Logic on the Intel Mac.
+(2026-11-29) is a look-only restyle of the panel (see "The panel (0.2.1)"), tested in Logic on the Intel Mac on 2026-11-29.
+
+0.2.1 test result (Bryn, Intel Mac with macOS 12.7.8 and Logic 10.7.8): all six test steps passed and the panel "looks great":
+installs and loads, new look as in the approved mock-up, Em7 from E3 with the lit chord row and its line, Quality and Scale
+dimming, long mode names readable in the open list, resizing, and settings kept after save and reopen. CI (run 46281240129):
+engine test 7,570,047 checks, plugin-layer check 336 checks, auval succeeded (aumi), pluginval level 5 passed (AU and VST3).
 Milestone 1 (0.1.0) was tested in Logic on 2026-11-21 on both Macs.
 
 Milestone 2 test result (Bryn, Intel Mac with macOS 12.7.8 and Logic 10.7.8): every step worked perfectly: version

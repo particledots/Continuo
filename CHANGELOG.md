@@ -1,6 +1,9 @@
 # Changelog
 
-## 0.2.1 — new panel look (look only; waiting for a test in Logic)
+## 0.2.1 — new panel look (look only; built and tested in Logic 2026-11-29)
+
+- Logic test result (Bryn, Intel Mac, macOS 12.7.8, Logic 10.7.8): all six steps passed, "looks great". CI (run 46281240129):
+  engine test 7,570,047 checks, plugin-layer check 336 checks, auval succeeded (aumi), pluginval level 5 passed (AU and VST3).
 
 - The panel is restyled in the gold "sections" look of Anamnesis 0.3.1: black, gold hairline frames with titles, cream knobs in
   gold arcs, blue lamps as the only colour, Marcellus title. Sections: Key & Mode, Now playing, Chord, Shape, Transpose, Notes in,
