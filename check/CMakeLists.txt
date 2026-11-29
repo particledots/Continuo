@@ -9,6 +9,7 @@ target_sources(ContinuoCheck PRIVATE
     ../plugin/Source/Parameters.cpp
     ../plugin/Source/PluginProcessor.cpp
     ../plugin/Source/PluginEditor.cpp
+    ../plugin/Source/Controls.cpp
 )
 
 target_include_directories(ContinuoCheck PRIVATE ../plugin/Source)
@@ -27,6 +28,7 @@ target_compile_definitions(ContinuoCheck PRIVATE
 target_link_libraries(ContinuoCheck
     PRIVATE
         continuo_engine
+        ContinuoFonts
         juce::juce_audio_processors
         juce::juce_gui_basics
     PUBLIC

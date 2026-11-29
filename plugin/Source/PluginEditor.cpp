@@ -1,6 +1,5 @@
 #include "PluginEditor.h"
 #include "Parameters.h"
-#include "Style.h"
 
 #include <cstring>
 
@@ -8,23 +7,21 @@ using namespace CoStyle;
 
 namespace
 {
-    void label (juce::Graphics& g, const juce::String& s, int x, int y, int w = 160, juce::Colour c = muted(), float size = 11.0f)
-    {
-        g.setColour (c);
-        g.setFont (font (size));
-        g.drawText (s, x, y, w, 14, juce::Justification::centredLeft, true);
-    }
+    // Knob centres (panel units) and the gold range arc's radius.
+    constexpr int kKnobY = 361, kStepsX = 62, kShiftX = 158;
+    constexpr float kRing = 31.0f;
 
-    void block (juce::Graphics& g, juce::Rectangle<int> r, juce::Colour c = section())
-    {
-        g.setColour (c);
-        g.fillRoundedRectangle (r.toFloat(), 8.0f);
-    }
+    // Flow line between the mode's chord list and the live view (in the gap between their frames).
+    constexpr float kListRight = 204.5f, kLiveLeft = 214.5f, kGapX = 209.5f, kChordY = 118.5f;
+    constexpr float kRowTop = 196.5f, kRowStep = 15.5f;
 
-    juce::RangedAudioParameter& P (juce::AudioProcessorValueTreeState& a, const char* id)
-    {
-        return *a.getParameter (id);
-    }
+    const juce::Rectangle<int> rLive { 216, 58, 290, 240 };
+
+    const juce::Font& capsFont() { static const juce::Font f = font (11.0f, false, 2.0f); return f; }
+    const juce::Font& rowFont()  { static const juce::Font f = font (11.0f, false, 1.5f); return f; }
+    const juce::Font& labelFont(){ static const juce::Font f = font (11.0f, false, 1.2f); return f; }
+
+    juce::RangedAudioParameter& P (juce::AudioProcessorValueTreeState& a, const char* id) { return *a.getParameter (id); }
 
     int choiceIndex (const juce::RangedAudioParameter& p)
     {
@@ -38,76 +35,41 @@ namespace
         p.endChangeGesture();
     }
 
-    // Layout of the design (720 x 440).
-    const juce::Rectangle<int> rLeft   { 14, 50, 160, 244 };
-    const juce::Rectangle<int> rLive   { 186, 50, 348, 244 };
-    const juce::Rectangle<int> rRight  { 546, 50, 160, 244 };
-    const juce::Rectangle<int> rXpose  { 14, 306, 160, 120 };
-    const juce::Rectangle<int> rM2     { 186, 306, 520, 120 };
-}
-
-// ================================================================================================ Segmented
-
-namespace CoUI
-{
-Segmented::Segmented (juce::RangedAudioParameter& p, juce::StringArray l, int cols, bool amber)
-    : param (p), labels (std::move (l)), columns (cols > 0 ? cols : labels.size()), amberFirst (amber) {}
-
-int Segmented::current() const { return juce::jlimit (0, labels.size() - 1, choiceIndex (param)); }
-
-juce::Rectangle<float> Segmented::cell (int i) const
-{
-    const int rows = (labels.size() + columns - 1) / columns;
-    const float gap = 3.0f;
-    const float cw = ((float) getWidth() - gap * (float) (columns - 1)) / (float) columns;
-    const float ch = ((float) getHeight() - gap * (float) (rows - 1)) / (float) rows;
-    return { (float) (i % columns) * (cw + gap), (float) (i / columns) * (ch + gap), cw, ch };
-}
-
-void Segmented::paint (juce::Graphics& g)
-{
-    shown = current();
-    for (int i = 0; i < labels.size(); ++i)
+    // A path with softly rounded corners through the given points.
+    juce::Path run (std::initializer_list<juce::Point<float>> pts)
     {
-        const auto r = cell (i);
-        const bool on = i == shown;
-        const juce::Colour fill = on ? (amberFirst && i == 0 ? voice (1) : text()) : control();
-        g.setColour (fill);
-        g.fillRoundedRectangle (r, 4.0f);
-        g.setColour (on ? (amberFirst && i == 0 ? onDark() : panel()) : text());
-        g.setFont (font (11.0f));
-        g.drawText (labels[i], r, juce::Justification::centred, true);
+        juce::Path p;
+        std::vector<juce::Point<float>> v (pts);
+        p.startNewSubPath (v[0]);
+        for (size_t i = 1; i < v.size(); ++i) p.lineTo (v[i]);
+        return p.createPathWithRoundedCorners (4.0f);
     }
+
+    void stroke (juce::Graphics& g, const juce::Path& p, float w = 0.9f, bool dotted = false)
+    {
+        g.setColour (gold());
+        if (! dotted) { g.strokePath (p, juce::PathStrokeType (w)); return; }
+        juce::Path d;
+        const float dash[2] = { 2.0f, 2.5f };
+        juce::PathStrokeType (w).createDashedStroke (d, p, dash, 2);
+        g.fillPath (d);
+    }
+
+    void node (juce::Graphics& g, float x, float y)
+    {
+        g.setColour (panel());
+        g.fillEllipse (x - 2.6f, y - 2.6f, 5.2f, 5.2f);
+        g.setColour (gold());
+        g.drawEllipse (x - 2.6f, y - 2.6f, 5.2f, 5.2f, 0.9f);
+    }
+
+    const char* const kVoiceLetter[4] = { "R", "3", "5", "7" };
 }
-
-void Segmented::mouseDown (const juce::MouseEvent& e)
-{
-    for (int i = 0; i < labels.size(); ++i)
-        if (cell (i).contains (e.position)) { setIndex (param, i); repaint(); return; }
-}
-
-bool Segmented::refresh() { return current() != shown; }
-
-// ================================================================================================ Chip
-
-Chip::Chip (juce::RangedAudioParameter& p, juce::String l, juce::Colour c) : param (p), label (std::move (l)), colour (c) {}
-
-void Chip::paint (juce::Graphics& g)
-{
-    const bool on = param.getValue() >= 0.5f;
-    const auto r = getLocalBounds().toFloat().reduced (0.5f);
-    if (on) { g.setColour (colour.withAlpha (0.18f)); g.fillRoundedRectangle (r, 4.0f); }
-    g.setColour (colour);
-    g.drawRoundedRectangle (r, 4.0f, 1.0f);
-    g.setColour (on ? colour : muted());
-    g.setFont (font (11.0f));
-    g.drawText (label, r, juce::Justification::centred, false);
-}
-
-void Chip::mouseDown (const juce::MouseEvent&) { setIndex (param, param.getValue() >= 0.5f ? 0 : 1); repaint(); }
 
 // ================================================================================================ UserChords
 
+namespace CoUI
+{
 void UserChords::current (int out[3]) const
 {
     for (int t = 0; t < 3; ++t)
@@ -137,11 +99,10 @@ bool UserChords::clickKey (int semitones)
 void UserChords::mouseDown (const juce::MouseEvent& e)
 {
     const auto p = e.position;
-    for (int u = 0; u < 4; ++u)
-        if (juce::Rectangle<float> ((float) (u * 26), (float) tabY, 22.0f, 18.0f).contains (p)) { setSlot (u); return; }
-    if (p.y >= (float) keyY && p.y < (float) (keyY + keyH))
+    if (p.y < tabsH && p.x < tabsW) { setSlot ((int) (p.x / (tabsW / 4.0f))); return; }
+    if (p.y >= keyY && p.y < keyY + keyH)
     {
-        const int pc = (int) (p.x / (float) keyStep);
+        const int pc = (int) (p.x / keyStep);
         if (pc >= 1 && pc <= 11) clickKey (pc);
     }
 }
@@ -149,27 +110,52 @@ void UserChords::mouseDown (const juce::MouseEvent& e)
 void UserChords::paint (juce::Graphics& g)
 {
     current (shown);
-    for (int u = 0; u < 4; ++u)
+    // the slot tabs: a gold pill with the chosen slot lit
     {
-        const juce::Rectangle<float> t ((float) (u * 26), (float) tabY, 22.0f, 18.0f);
-        g.setColour (u == slot ? text() : control());
-        g.fillRoundedRectangle (t, 4.0f);
-        g.setColour (u == slot ? panel() : text());
-        g.setFont (font (11.0f));
-        g.drawText (juce::String (u + 1), t, juce::Justification::centred);
+        const juce::Rectangle<float> r (0.5f, 0.5f, tabsW - 1.0f, tabsH - 1.0f);
+        g.setColour (gold());
+        g.drawRoundedRectangle (r, r.getHeight() * 0.5f, 0.7f);
+        const float cw = r.getWidth() / 4.0f;
+        for (int i = 1; i < 4; ++i) g.fillRect (r.getX() + cw * (float) i - 0.35f, r.getY() + 0.5f, 0.7f, r.getHeight() - 1.0f);
+        for (int u = 0; u < 4; ++u)
+        {
+            const float cx = r.getX() + cw * ((float) u + 0.5f), cy = r.getCentreY();
+            const juce::String s (u + 1);
+            textIn (g, s, font (11.0f, false, 0.5f), cx + (u == slot ? 4.0f : 0.0f), cy + 4.0f, u == slot ? text() : muted(), juce::Justification::centred);
+            if (u == slot) drawLamp (g, cx - 5.0f, cy, true, 2.2f);
+        }
     }
     static const bool black[12] = { false, true, false, true, false, false, true, false, true, false, true, false };
     int picked = 0;
     for (int t = 0; t < 3; ++t) picked += shown[t] != 0 ? 1 : 0;
     for (int pc = 0; pc < 12; ++pc)
     {
-        juce::Colour c = black[pc] ? control() : text();
-        for (int t = 2; t >= 0; --t) if (shown[t] != 0 && shown[t] == pc) c = voice (t + 1);
-        if (pc == 0) c = voice (0);
-        g.setColour (c);
-        g.fillRect (pc * keyStep, keyY, keyW, keyH);
+        const juce::Rectangle<float> k ((float) pc * keyStep + 0.5f, keyY + 0.5f, keyW - 1.0f, keyH - 1.0f);
+        bool on = pc == 0;                                   // the root is always on
+        for (int t = 0; t < 3; ++t) on = on || (shown[t] != 0 && shown[t] == pc);
+        if (on)
+        {
+            g.setColour (lampFill());
+            g.fillRect (k);
+            g.setColour (lamp());
+            g.drawRect (k, 1.0f);
+        }
+        else if (black[pc])
+        {
+            g.setColour (panel());
+            g.fillRect (k);
+            g.setColour (gold());
+            g.drawRect (k, 0.7f);
+        }
+        else
+        {
+            g.setColour (text().withAlpha (0.12f));
+            g.fillRect (k);
+            g.setColour (gold().withAlpha (0.6f));
+            g.drawRect (k, 0.6f);
+        }
     }
-    label (g, "notes above the root  (" + juce::String (picked) + " of 3)", 0, captionY, getWidth(), muted());
+    textIn (g, "ABOVE THE ROOT: " + juce::String (picked) + " OF 3", font (11.0f, false, 1.0f), 0.0f, captionY, muted(), juce::Justification::centredLeft);
 }
 
 // ================================================================================================ LiveView
@@ -186,34 +172,26 @@ bool LiveView::refresh()
 void LiveView::paint (juce::Graphics& g)
 {
     const auto b = getLocalBounds();
-    g.setColour (CoStyle::display());
-    g.fillRoundedRectangle (b.toFloat(), 8.0f);
-
+    const float cx = (float) b.getWidth() * 0.5f;
     const auto sp = continuo::spell (snap.key, snap.mode);
     char buf[32];
 
     if (snap.input < 0)
     {
-        g.setColour (muted());
-        g.setFont (font (12.0f));
-        g.drawText ("play a note", b.withHeight (40).withY (20), juce::Justification::centred);
+        textAt (g, "PLAY A NOTE", cx, 70.0f, muted(), 11.0f, juce::Justification::centred, false, 1.5f);
     }
     else
     {
         continuo::noteName (snap.input, sp, buf, sizeof (buf));
         const int rootPc = continuo::mod12 (snap.root - snap.key);
-        const juce::String top = juce::String ("IN  ") + juce::String (buf) + "   \xc2\xb7   degree "
-                               + continuo::degreeName (rootPc, continuo::qualityIsMinor (snap.quality));
-        g.setColour (muted());
-        g.setFont (font (11.0f));
-        g.drawText (juce::CharPointer_UTF8 (top.toRawUTF8()), b.getX(), 10, b.getWidth(), 14, juce::Justification::centred);
+        const juce::String top = juce::String ("IN  ") + juce::String::fromUTF8 (buf) + "  \xc2\xb7  DEGREE "
+                               + juce::String (continuo::degreeName (rootPc, continuo::qualityIsMinor (snap.quality)));
+        textAt (g, top, cx, 30.0f, muted(), 11.0f, juce::Justification::centred, false, 1.5f);
 
         continuo::Settings s; s.key = snap.key; s.mode = snap.mode; s.chordShift = snap.shift;
         continuo::Chord c; c.root = snap.root; c.quality = snap.quality;
         continuo::chordName (s, c, buf, sizeof (buf));
-        g.setColour (snap.held > 0 ? text() : muted());
-        g.setFont (font (32.0f));
-        g.drawText (buf, b.getX(), 26, b.getWidth(), 40, juce::Justification::centred);
+        textAt (g, juce::String::fromUTF8 (buf), cx, 74.0f, snap.held > 0 ? text() : muted(), 32.0f);
     }
 
     // Keyboard strip: three octaves (21 white keys), starting at the C at or below the lowest note.
@@ -221,23 +199,33 @@ void LiveView::paint (juce::Graphics& g)
     if (snap.count > 0) lowest = snap.pitch[0];
     int startC = (lowest / 12) * 12;
     if (snap.count > 0 && snap.pitch[snap.count - 1] >= startC + 36) startC = juce::jmax (0, ((snap.pitch[snap.count - 1] - 35) / 12) * 12);
-    const int whiteW = 15, kbW = 21 * whiteW, kbH = 70;
-    const int kx = b.getX() + (b.getWidth() - kbW) / 2, ky = 78;
-    auto colourOf = [&] (int note) -> int {
+    const float wk = 13.0f, kbW = 21.0f * wk, kbH = 66.0f;
+    const float kx = std::floor (((float) b.getWidth() - kbW) * 0.5f), ky = 95.0f;
+    auto voiceOf = [&] (int note) -> int {
         for (int i = 0; i < snap.count; ++i) if (snap.pitch[i] == note) return snap.voice[i];
         return -1;
     };
     const float dim = snap.held > 0 ? 1.0f : 0.45f;
+    auto lit = [&] (juce::Rectangle<float> r) {
+        g.setColour (lampFill().withMultipliedAlpha (dim));
+        g.fillRect (r);
+        g.setColour (lamp().withMultipliedAlpha (dim));
+        g.drawRect (r, 1.0f);
+    };
     static const int whitePcs[7] = { 0, 2, 4, 5, 7, 9, 11 };
     for (int i = 0; i < 21; ++i)
     {
         const int note = startC + (i / 7) * 12 + whitePcs[i % 7];
-        const int v = colourOf (note);
-        g.setColour (v >= 0 ? voice (v).withMultipliedAlpha (dim) : text());
-        g.fillRect (kx + i * whiteW, ky, whiteW, kbH);
-        g.setColour (line());
-        g.drawRect (kx + i * whiteW, ky, whiteW + 1, kbH);
-        if (note == snap.input) { g.setColour (panel()); g.fillEllipse ((float) (kx + i * whiteW + 4), (float) (ky + kbH - 12), 7.0f, 7.0f); }
+        const juce::Rectangle<float> r (kx + (float) i * wk, ky, wk, kbH);
+        if (voiceOf (note) >= 0) lit (r);
+        else
+        {
+            g.setColour (text().withAlpha (0.12f));
+            g.fillRect (r);
+            g.setColour (gold().withAlpha (0.6f));
+            g.drawRect (r, 0.6f);
+        }
+        if (note == snap.input) { g.setColour (text()); g.fillEllipse (r.getCentreX() - 2.6f, ky + kbH - 11.0f, 5.2f, 5.2f); }
     }
     static const int blackAfter[5] = { 0, 1, 3, 4, 5 };   // white key index (in the octave) each black key follows
     static const int blackPcs[5]   = { 1, 3, 6, 8, 10 };
@@ -245,325 +233,320 @@ void LiveView::paint (juce::Graphics& g)
         for (int k = 0; k < 5; ++k)
         {
             const int note = startC + o * 12 + blackPcs[k];
-            const int x = kx + (o * 7 + blackAfter[k] + 1) * whiteW - 5;
-            const int v = colourOf (note);
-            g.setColour (v >= 0 ? voice (v).withMultipliedAlpha (dim) : control());
-            g.fillRect (x, ky, 10, 42);
-            if (note == snap.input) { g.setColour (text()); g.fillEllipse ((float) x + 1.5f, (float) ky + 32.0f, 7.0f, 7.0f); }
+            const juce::Rectangle<float> r (kx + (float) (o * 7 + blackAfter[k] + 1) * wk - 4.5f, ky, 9.0f, 40.0f);
+            if (voiceOf (note) >= 0) lit (r);
+            else
+            {
+                g.setColour (panel());
+                g.fillRect (r);
+                g.setColour (gold());
+                g.drawRect (r, 0.7f);
+            }
+            if (note == snap.input) { g.setColour (text()); g.fillEllipse (r.getCentreX() - 2.6f, ky + 28.0f, 5.2f, 5.2f); }
         }
+    // the chord tones' letters on their keys
+    for (int i = 0; i < snap.count; ++i)
+    {
+        const int note = snap.pitch[i];
+        const int pc = continuo::mod12 (note - startC), oct = (note - startC) / 12;
+        if (note < startC || oct > 2) continue;
+        static const int whiteIndex[12] = { 0, -1, 1, -1, 2, 3, -1, 4, -1, 5, -1, 6 };
+        float x;
+        if (whiteIndex[pc] >= 0) x = kx + (float) (oct * 7 + whiteIndex[pc]) * wk + wk * 0.5f;
+        else
+        {
+            int k = 0; for (int j = 0; j < 5; ++j) if (blackPcs[j] == pc) k = j;
+            x = kx + (float) (oct * 7 + blackAfter[k] + 1) * wk;
+        }
+        textAt (g, kVoiceLetter[juce::jlimit (0, 3, snap.voice[i])], x, ky + 14.0f, lampText().withMultipliedAlpha (dim), 10.0f);
+    }
     // Octave label under the first C.
     continuo::noteName (startC, sp, buf, sizeof (buf));
-    g.setColour (muted());
-    g.setFont (font (11.0f));
-    g.drawText (buf, kx, ky + kbH + 2, 40, 14, juce::Justification::centredLeft);
+    textAt (g, juce::String::fromUTF8 (buf), kx, ky + kbH + 14.0f, muted(), 11.0f, juce::Justification::centredLeft, false, 1.0f);
 
     // Note chips: R / 3 / 5 / 7 with note names, in voice order.
-    const char* vname[4] = { "R", "3", "5", "7" };
-    juce::String chips[4]; int vs[4]; int n = 0;
+    juce::String chips[4]; int n = 0;
     for (int v = 0; v < 4; ++v)
         for (int i = 0; i < snap.count; ++i)
             if (snap.voice[i] == v)
             {
                 continuo::noteName (snap.pitch[i], sp, buf, sizeof (buf));
-                chips[n] = juce::String (vname[v]) + " " + juce::String (buf); vs[n] = v; ++n; break;
+                chips[n++] = juce::String (kVoiceLetter[v]) + " " + juce::String::fromUTF8 (buf);
+                break;
             }
-    const int cw = 62, gap = 8;
-    int cx = b.getX() + (b.getWidth() - (n * cw + (n - 1) * gap)) / 2;
-    for (int i = 0; i < n; ++i, cx += cw + gap)
+    const float cw = 66.0f, gap = 4.0f;
+    float x = std::floor (((float) b.getWidth() - ((float) n * cw + (float) (n - 1) * gap)) * 0.5f);
+    for (int i = 0; i < n; ++i, x += cw + gap)
     {
-        const juce::Rectangle<float> r ((float) cx, (float) (ky + kbH + 22), (float) cw, 20.0f);
-        g.setColour (voice (vs[i]).withMultipliedAlpha (dim));
-        g.drawRoundedRectangle (r, 4.0f, 1.0f);
-        g.setFont (font (12.0f));
-        g.drawText (chips[i], r, juce::Justification::centred);
+        const juce::Rectangle<float> r (x + 0.5f, ky + kbH + 26.5f, cw - 1.0f, 19.0f);
+        g.setColour (gold().withMultipliedAlpha (dim));
+        g.drawRoundedRectangle (r, 9.5f, 0.7f);
+        drawLamp (g, r.getX() + 10.0f, r.getCentreY(), snap.held > 0, 2.2f);
+        textIn (g, chips[i], font (11.0f, false, 1.0f), r.getX() + 17.0f, r.getCentreY() + 4.0f, snap.held > 0 ? text() : muted(), juce::Justification::centredLeft);
     }
     if (snap.input >= 0 && snap.held == 0)
-    {
-        g.setColour (muted());
-        g.setFont (font (11.0f));
-        g.drawText ("last chord", b.getX(), b.getBottom() - 20, b.getWidth(), 14, juce::Justification::centred);
-    }
-}
-
-// ================================================================================================ LookAndFeel
-
-LookAndFeel::LookAndFeel()
-{
-    setColour (juce::ComboBox::backgroundColourId, control());
-    setColour (juce::ComboBox::outlineColourId, line());
-    setColour (juce::ComboBox::textColourId, text());
-    setColour (juce::ComboBox::arrowColourId, muted());
-    setColour (juce::PopupMenu::backgroundColourId, section());
-    setColour (juce::PopupMenu::textColourId, text());
-    setColour (juce::PopupMenu::highlightedBackgroundColourId, line());
-    setColour (juce::PopupMenu::highlightedTextColourId, text());
-    setColour (juce::Slider::textBoxTextColourId, muted());
-    setColour (juce::Slider::textBoxOutlineColourId, juce::Colours::transparentBlack);
-    setColour (juce::Slider::textBoxBackgroundColourId, juce::Colours::transparentBlack);
-}
-
-void LookAndFeel::drawRotarySlider (juce::Graphics& g, int x, int y, int w, int h, float pos, float start, float end, juce::Slider&)
-{
-    const float d = (float) juce::jmin (w, h) - 4.0f;
-    const auto r = juce::Rectangle<float> (d, d).withCentre ({ (float) x + (float) w * 0.5f, (float) y + (float) h * 0.5f });
-    g.setColour (control());
-    g.fillEllipse (r);
-    g.setColour (line());
-    g.drawEllipse (r, 2.0f);
-    const float a = start + pos * (end - start);
-    const auto c = r.getCentre();
-    const float len = d * 0.5f - 3.0f;
-    g.setColour (text());
-    g.drawLine (c.x + std::sin (a) * len * 0.35f, c.y - std::cos (a) * len * 0.35f, c.x + std::sin (a) * len, c.y - std::cos (a) * len, 2.0f);
-}
-
-void LookAndFeel::drawComboBox (juce::Graphics& g, int w, int h, bool, int, int, int, int, juce::ComboBox& box)
-{
-    const auto r = juce::Rectangle<float> (0, 0, (float) w, (float) h).reduced (0.5f);
-    g.setColour (box.findColour (juce::ComboBox::backgroundColourId));
-    g.fillRoundedRectangle (r, 5.0f);
-    g.setColour (box.findColour (juce::ComboBox::outlineColourId));
-    g.drawRoundedRectangle (r, 5.0f, 1.0f);
-    juce::Path p;
-    const float ax = (float) w - 14.0f, ay = (float) h * 0.5f;
-    p.addTriangle (ax - 4.0f, ay - 2.0f, ax + 4.0f, ay - 2.0f, ax, ay + 3.0f);
-    g.setColour (muted());
-    g.fillPath (p);
-}
-
-juce::Font LookAndFeel::getComboBoxFont (juce::ComboBox&) { return font (12.0f); }
-juce::Font LookAndFeel::getPopupMenuFont() { return font (13.0f); }
-void LookAndFeel::positionComboBoxText (juce::ComboBox& box, juce::Label& l)
-{
-    l.setBounds (6, 0, box.getWidth() - 26, box.getHeight());
-    l.setFont (getComboBoxFont (box));
+        textAt (g, "LAST CHORD", cx, 230.0f, muted(), 11.0f, juce::Justification::centred, false, 1.5f);
 }
 } // namespace CoUI
 
-// ================================================================================================ ContinuoPanel
+// ================================================================================================ fixed texts
 
-void ContinuoPanel::setupKnob (juce::Slider& s)
+const std::vector<ContinuoPanel::Frame>& ContinuoPanel::frames()
 {
-    s.setSliderStyle (juce::Slider::RotaryHorizontalVerticalDrag);
-    s.setTextBoxStyle (juce::Slider::TextBoxBelow, true, 60, 14);
-    s.setRotaryParameters (juce::MathConstants<float>::pi * 1.25f, juce::MathConstants<float>::pi * 2.75f, true);
-    s.setVelocityBasedMode (false);
-    s.setMouseDragSensitivity (180);
-    s.setColour (juce::Slider::textBoxTextColourId, muted());
-    s.setColour (juce::Slider::textBoxOutlineColourId, juce::Colours::transparentBlack);
-    s.setColour (juce::Slider::textBoxBackgroundColourId, juce::Colours::transparentBlack);
+    static const std::vector<Frame> f = {
+        { 14.5f, 52.5f, 190, 250, "KEY & MODE", false },   { 214.5f, 52.5f, 294, 250, "NOW PLAYING", true },
+        { 518.5f, 52.5f, 207, 112, "CHORD", false },       { 518.5f, 174.5f, 207, 128, "SHAPE", false },
+        { 14.5f, 312.5f, 190, 132, "TRANSPOSE", false },   { 214.5f, 312.5f, 176, 132, "NOTES IN", false },
+        { 400.5f, 312.5f, 108, 132, "VOICES", false },     { 518.5f, 312.5f, 207, 132, "USER CHORDS", false } };
+    return f;
 }
+
+const std::vector<ContinuoPanel::FixedText>& ContinuoPanel::fixedTexts()
+{
+    static const std::vector<FixedText> t = {
+        { "KEY", 26.5f, 80.5f, false, 166 },             { "MODE", 26.5f, 128.5f, false, 166 },
+        { "CHORDS IN THIS MODE", 26.5f, 178.5f, false, 166 },
+        { "CHORD", 530.5f, 80.5f, false, 183 },          { "QUALITY", 530.5f, 128.5f, false, 183 },
+        { "INVERSION", 530.5f, 202.5f, false, 96 },      { "VOICING", 630.5f, 202.5f, false, 90 },
+        { "PLAY MODE", 226.5f, 340.5f, false, 152 },     { "SCALE", 226.5f, 398.5f, false, 152 },
+        { "SCALE STEPS", (float) kStepsX, 413.0f, true, 92 }, { "CHORD SHIFT", (float) kShiftX, 413.0f, true, 92 } };
+    return t;
+}
+
+juce::String ContinuoPanel::headerRightText() { return juce::String ("MIDI EFFECT  ") + JucePlugin_VersionString; }
+
+// ================================================================================================ panel
 
 ContinuoPanel::ContinuoPanel (ContinuoAudioProcessor& p)
     : proc (p), apvts (p.getValueTreeState()), userChords (p.getValueTreeState()), live (p.getDisplay())
 {
     setLookAndFeel (&lnf);
     using namespace CoParams;
-    auto fill = [] (juce::ComboBox& b, juce::RangedAudioParameter& prm) {
-        if (auto* c = dynamic_cast<juce::AudioParameterChoice*> (&prm)) b.addItemList (c->choices, 1);
-    };
-    fill (keyBox, P (apvts, key));         keyAtt     = std::make_unique<juce::AudioProcessorValueTreeState::ComboBoxAttachment> (apvts, key, keyBox);
-    fill (modeBox, P (apvts, mode));       modeAtt    = std::make_unique<juce::AudioProcessorValueTreeState::ComboBoxAttachment> (apvts, mode, modeBox);
-    fill (qualityBox, P (apvts, quality)); qualityAtt = std::make_unique<juce::AudioProcessorValueTreeState::ComboBoxAttachment> (apvts, quality, qualityBox);
-    fill (scaleBox, P (apvts, scale));     scaleAtt   = std::make_unique<juce::AudioProcessorValueTreeState::ComboBoxAttachment> (apvts, scale, scaleBox);
-    for (auto* b : { &keyBox, &modeBox, &qualityBox, &scaleBox }) addAndMakeVisible (*b);
 
-    chordSeg     = std::make_unique<CoUI::Segmented> (P (apvts, chord), juce::StringArray { "Auto", "Manual" }, 0, true);
-    inversionSeg = std::make_unique<CoUI::Segmented> (P (apvts, inversion), inversionNames);
-    voicingSeg   = std::make_unique<CoUI::Segmented> (P (apvts, voicing), voicingNames, 2);
-    playModeSeg  = std::make_unique<CoUI::Segmented> (P (apvts, playMode), juce::StringArray { "Quantise", "Perform" });
-    for (auto* s : { chordSeg.get(), inversionSeg.get(), voicingSeg.get(), playModeSeg.get() }) addAndMakeVisible (*s);
+    // The fixed artwork, drawn once into a stored picture
+    backdrop.setBounds (0, 0, W, H);
+    backdrop.setInterceptsMouseClicks (false, false);
+    backdrop.setBufferedToImage (true);
+    addAndMakeVisible (backdrop);
 
-    setupKnob (stepsKnob); setupKnob (shiftKnob);
-    stepsAtt = std::make_unique<juce::AudioProcessorValueTreeState::SliderAttachment> (apvts, scaleSteps, stepsKnob);
-    shiftAtt = std::make_unique<juce::AudioProcessorValueTreeState::SliderAttachment> (apvts, chordShift, shiftKnob);
-    addAndMakeVisible (stepsKnob); addAndMakeVisible (shiftKnob);
+    // Key & Mode
+    combo (keyBox, keyAtt, key, { 27, 87, 166, 22 });
+    combo (modeBox, modeAtt, mode, { 27, 135, 166, 22 });
 
-    const char* vl[4] = { "R", "3", "5", "7" };
+    // Chord
+    segs (chord, { "AUTO", "MANUAL" }, { 531, 87, 182, 22 }, CoSegments::Kind::Pill);
+    combo (qualityBox, qualityAtt, quality, { 531, 135, 182, 22 });
+
+    // Shape
+    segs (inversion, { "ROOT", "1ST", "2ND", "3RD" }, { 531, 211, 90, 68 }, CoSegments::Kind::List);
+    segs (voicing, { "CLOSE", "DROP 2", "DROP 3", "SPREAD" }, { 631, 211, 90, 68 }, CoSegments::Kind::List);
+
+    // Transpose
+    knob (scaleSteps, kStepsX, kKnobY);
+    knob (chordShift, kShiftX, kKnobY);
+
+    // Notes in
+    segs (playMode, { "QUANTISE", "PERFORM" }, { 227, 347, 140, 34 }, CoSegments::Kind::List);
+    combo (scaleBox, scaleAtt, scale, { 227, 405, 152, 22 });
+
+    // Voices
+    const char* vn[4] = { "ROOT", "3RD", "5TH", "7TH" };
     for (int v = 0; v < 4; ++v)
-    {
-        voiceChips[v] = std::make_unique<CoUI::Chip> (P (apvts, voiceIds[v]), vl[v], voice (v));
-        addAndMakeVisible (*voiceChips[v]);
-    }
+        segs (voiceIds[v], { vn[v] }, { 413, 332 + 22 * v, 90, 22 }, CoSegments::Kind::Option);
+
+    // User chords and the live view
+    userChords.setBounds (530, 334, 186, 80);
     addAndMakeVisible (userChords);
     {   // open the editor on the user chord in use, if the Quality menu is on one
         const int q = juce::roundToInt (apvts.getRawParameterValue (quality)->load());
         if (q >= continuo::kNumBuiltIn) userChords.setSlot (q - continuo::kNumBuiltIn);
     }
+    live.setBounds (rLive);
     addAndMakeVisible (live);
-
-    // Milestone 2's controls: dimmed and not usable in 0.1.0, live from 0.2.0.
-    for (juce::Component* c : { (juce::Component*) playModeSeg.get(), (juce::Component*) &scaleBox, (juce::Component*) &userChords,
-                                (juce::Component*) voiceChips[0].get(), (juce::Component*) voiceChips[1].get(),
-                                (juce::Component*) voiceChips[2].get(), (juce::Component*) voiceChips[3].get() })
-    {
-        c->setEnabled (! ContinuoAudioProcessor::milestone2Live ? false : true);
-        c->setAlpha (ContinuoAudioProcessor::milestone2Live ? 1.0f : 0.45f);
-    }
-
-    scaleBox.setAlpha (juce::roundToInt (apvts.getRawParameterValue (playMode)->load()) == 1 ? 0.6f : 1.0f);   // Perform: unused
+    live.refresh();
 
     setSize (W, H);
-    live.refresh();
+    updateTexts();
+    timerCallback();      // the lit chord, the dimmed menus: right from the first picture
     startTimerHz (30);
 }
 
 ContinuoPanel::~ContinuoPanel() { stopTimer(); setLookAndFeel (nullptr); }
 
-void ContinuoPanel::resized()
+void ContinuoPanel::combo (juce::ComboBox& b, std::unique_ptr<juce::AudioProcessorValueTreeState::ComboBoxAttachment>& att,
+                           const char* id, juce::Rectangle<int> r)
 {
-    keyBox.setBounds (rLeft.getX() + 8, rLeft.getY() + 24, 144, 24);
-    modeBox.setBounds (rLeft.getX() + 8, rLeft.getY() + 72, 144, 24);
-
-    live.setBounds (rLive);
-
-    const int rx = rRight.getX() + 8, rw = 144;
-    chordSeg->setBounds (rx, rRight.getY() + 24, rw, 22);
-    qualityBox.setBounds (rx, rRight.getY() + 72, rw, 24);
-    inversionSeg->setBounds (rx, rRight.getY() + 122, rw, 22);
-    voicingSeg->setBounds (rx, rRight.getY() + 172, rw, 47);
-
-    stepsKnob.setBounds (rXpose.getX() + 8, rXpose.getY() + 24, 68, 62);
-    shiftKnob.setBounds (rXpose.getX() + 84, rXpose.getY() + 24, 68, 62);
-
-    const int colW = (rM2.getWidth() - 32) / 3;
-    const int c0 = rM2.getX() + 10, c1 = c0 + colW + 6, c2 = c1 + colW + 6;
-    playModeSeg->setBounds (c0, rM2.getY() + 40, colW - 8, 22);
-    scaleBox.setBounds (c0, rM2.getY() + 86, colW - 8, 22);
-    for (int v = 0; v < 4; ++v) voiceChips[v]->setBounds (c1 + v * 34, rM2.getY() + 40, 28, 22);
-    userChords.setBounds (c2, rM2.getY() + 40, colW, 70);
+    if (auto* c = dynamic_cast<juce::AudioParameterChoice*> (&P (apvts, id))) b.addItemList (c->choices, 1);
+    att = std::make_unique<juce::AudioProcessorValueTreeState::ComboBoxAttachment> (apvts, id, b);
+    b.setBounds (r);
+    b.setComponentID (id);
+    addAndMakeVisible (b);
 }
 
-void ContinuoPanel::paint (juce::Graphics& g)
+CoSegments& ContinuoPanel::segs (const char* id, juce::StringArray labels, juce::Rectangle<int> r, CoSegments::Kind kind)
 {
-    g.fillAll (window());
-    g.setColour (panel());
-    g.fillRoundedRectangle (getLocalBounds().toFloat(), 10.0f);
-
-    // Header
-    g.setColour (text());
-    g.setFont (font (20.0f));
-    g.drawText ("C O N T I N U O", 16, 10, 300, 26, juce::Justification::centredLeft);
-    g.setColour (muted());
-    g.setFont (font (11.0f));
-    g.drawText (juce::CharPointer_UTF8 ("chord MIDI effect  \xc2\xb7  particledots  \xc2\xb7  " JucePlugin_VersionString),
-                W - 320, 14, 304, 20, juce::Justification::centredRight);
-    g.setColour (line());
-    g.drawHorizontalLine (40, 14.0f, (float) W - 14.0f);
-
-    // Left: Key, Mode, the mode's chords
-    block (g, rLeft);
-    label (g, "KEY", rLeft.getX() + 8, rLeft.getY() + 8);
-    label (g, "MODE", rLeft.getX() + 8, rLeft.getY() + 56);
-    paintModeChords (g, rLeft);
-
-    // Right: harmony
-    block (g, rRight);
-    const int rx = rRight.getX() + 8;
-    label (g, "CHORD", rx, rRight.getY() + 8);
-    const bool manual = juce::roundToInt (apvts.getRawParameterValue (CoParams::chord)->load()) == 1;
-    label (g, manual ? "QUALITY" : "QUALITY  (used in Manual)", rx, rRight.getY() + 56);
-    label (g, "INVERSION", rx, rRight.getY() + 106);
-    label (g, "VOICING", rx, rRight.getY() + 156);
-
-    // Transpose
-    block (g, rXpose);
-    label (g, "TRANSPOSE", rXpose.getX() + 8, rXpose.getY() + 8);
-    g.setColour (text());
-    g.setFont (font (11.0f));
-    g.drawText ("Scale steps", rXpose.getX() + 4, rXpose.getY() + 96, 76, 14, juce::Justification::centred);
-    g.drawText ("Chord shift", rXpose.getX() + 80, rXpose.getY() + 96, 76, 14, juce::Justification::centred);
-
-    paintM2 (g, rM2);
+    segments.push_back (std::make_unique<CoSegments> (P (apvts, id), std::move (labels), kind));
+    auto& s = *segments.back();
+    s.setBounds (r);
+    s.setComponentID (id);
+    addAndMakeVisible (s);
+    return s;
 }
 
-void ContinuoPanel::paintModeChords (juce::Graphics& g, juce::Rectangle<int> r)
+CoKnob& ContinuoPanel::knob (const char* id, int cx, int cy)
 {
-    const int k = juce::roundToInt (apvts.getRawParameterValue (CoParams::key)->load());
-    const int m = juce::roundToInt (apvts.getRawParameterValue (CoParams::mode)->load());
-    label (g, "CHORDS IN THIS MODE", r.getX() + 8, r.getY() + 106);
-    ContinuoDisplay::Snapshot s;
-    int litPc = -1;
-    if (proc.getDisplay().read (s) && s.input >= 0 && s.key == k && s.mode == m)
-        litPc = continuo::mod12 (s.root - k);
-    const auto sp = continuo::spell (k, m);
-    const auto sc = continuo::modeScale (m);
-    for (int d = 0; d < 7; ++d)
-    {
-        const int pc = sc[(size_t) d];
-        const int q = continuo::diatonicQuality (m, d);
-        const juce::String deg = continuo::degreeName (pc, continuo::qualityIsMinor (q));
-        const juce::String nm = juce::String (sp.name[continuo::mod12 (k + pc)]) + continuo::kQualitySuffix[q];
-        const juce::Rectangle<int> row (r.getX() + 6, r.getY() + 124 + d * 16, r.getWidth() - 12, 15);
-        const bool lit = pc == litPc;
-        if (lit) { g.setColour (voice (0)); g.fillRoundedRectangle (row.toFloat(), 3.0f); }
-        g.setColour (lit ? panel() : muted());
-        g.setFont (font (11.0f));
-        g.drawText (deg, row.withWidth (38).translated (4, 0), juce::Justification::centredLeft);
-        g.drawText (nm, row.withTrimmedLeft (44), juce::Justification::centredLeft);
-    }
+    knobs.push_back (std::make_unique<CoKnob> (apvts, id));
+    auto& k = *knobs.back();
+    k.setBounds (cx - 31, cy - 31, 62, 62);
+    k.setComponentID (id);
+    addAndMakeVisible (k);
+    return k;
 }
 
-void ContinuoPanel::paintM2 (juce::Graphics& g, juce::Rectangle<int> r)
+void ContinuoPanel::updateTexts()
 {
-    const float a = ContinuoAudioProcessor::milestone2Live ? 1.0f : 0.45f;
-    g.setColour (section().withMultipliedAlpha (a));
-    g.fillRoundedRectangle (r.toFloat(), 8.0f);
-    if (! ContinuoAudioProcessor::milestone2Live)
-    {
-        juce::Path border, dashed;
-        border.addRoundedRectangle (r.toFloat().reduced (0.5f), 8.0f);
-        const float dashes[2] = { 4.0f, 3.0f };
-        juce::PathStrokeType (1.0f).createDashedStroke (dashed, border, dashes, 2);
-        g.setColour (tagLine().withAlpha (0.8f));
-        g.fillPath (dashed);
-        const juce::Rectangle<float> tag ((float) r.getRight() - 150.0f, (float) r.getY() + 7.0f, 140.0f, 16.0f);
-        g.setColour (tagLine());
-        g.drawRoundedRectangle (tag, 4.0f, 1.0f);
-        g.setColour (tagText());
-        g.setFont (font (11.0f));
-        g.drawText ("arrives in milestone 2", tag, juce::Justification::centred);
-    }
-    const int colW = (r.getWidth() - 32) / 3;
-    const int c0 = r.getX() + 10, c1 = c0 + colW + 6, c2 = c1 + colW + 6;
-    const juce::Colour lc = muted().withMultipliedAlpha (a);
-    label (g, "PLAY MODE", c0, r.getY() + 24, colW, lc);
-    const bool perform = juce::roundToInt (apvts.getRawParameterValue (CoParams::playMode)->load()) == 1;
-    label (g, perform ? "SCALE  (used in Quantise)" : "SCALE", c0, r.getY() + 70, colW, lc);
-    label (g, "VOICES", c1, r.getY() + 24, colW, lc);
-    label (g, "USER CHORDS", c2, r.getY() + 24, colW, lc);
-    // The user chord slots and their 12-key strip are the UserChords component.
+    stepsText = P (apvts, CoParams::scaleSteps).getCurrentValueAsText();
+    shiftText = P (apvts, CoParams::chordShift).getCurrentValueAsText();
+}
+
+juce::Array<juce::Rectangle<int>> ContinuoPanel::liveAreas()
+{
+    juce::Array<juce::Rectangle<int>> a;
+    a.add ({ 18, 186, 184, 114 });          // the mode's chord list
+    a.add ({ 203, 50, 14, 256 });           // the flow line in the gap between the list and the live view
+    a.add (rLive);                           // the live view
+    a.add ({ 20, 416, 180, 16 });           // the knobs' values
+    return a;
 }
 
 void ContinuoPanel::timerCallback()
 {
-    bool dirty = false;
-    if (live.refresh()) { live.repaint(); dirty = true; }
-    for (auto* s : { chordSeg.get(), inversionSeg.get(), voicingSeg.get(), playModeSeg.get() })
-        if (s->refresh()) s->repaint();
-    for (auto& c : voiceChips) c->repaint();
+    if (live.refresh()) live.repaint();
     if (userChords.refresh()) userChords.repaint();
+
     const int q = juce::roundToInt (apvts.getRawParameterValue (CoParams::quality)->load());
     if (q != lastQuality)
     {   // choosing User 1-4 in the Quality menu opens that slot in the editor
         if (lastQuality >= 0 && q >= continuo::kNumBuiltIn) userChords.setSlot (q - continuo::kNumBuiltIn);
         lastQuality = q;
     }
+    // Quality only counts in Manual, Scale only in Quantise: dimmed otherwise
     const int pm = juce::roundToInt (apvts.getRawParameterValue (CoParams::playMode)->load());
-    scaleBox.setAlpha (pm == 1 ? 0.6f : 1.0f);
-    if (pm != lastPlayMode) { lastPlayMode = pm; repaint (rM2); }
+    const int man = juce::roundToInt (apvts.getRawParameterValue (CoParams::chord)->load());
+    scaleBox.setAlpha (pm == 1 ? dimAlpha : 1.0f);
+    qualityBox.setAlpha (man == 1 ? 1.0f : dimAlpha);
+
+    // The chord list's lit row follows the chord being played
     const int k = juce::roundToInt (apvts.getRawParameterValue (CoParams::key)->load());
     const int m = juce::roundToInt (apvts.getRawParameterValue (CoParams::mode)->load());
-    const int man = juce::roundToInt (apvts.getRawParameterValue (CoParams::chord)->load());
-    qualityBox.setAlpha (man == 1 ? 1.0f : 0.6f);
-    if (k != lastKey || m != lastMode || man != lastManual || dirty)
+    ContinuoDisplay::Snapshot s;
+    int lit = -1;
+    if (proc.getDisplay().read (s) && s.input >= 0 && s.key == k && s.mode == m) lit = continuo::mod12 (s.root - k);
+    if (lit != litPc || k != lastKey || m != lastMode)
     {
-        lastKey = k; lastMode = m; lastManual = man;
-        repaint (rLeft); repaint (rRight); repaint (rM2);
+        litPc = lit; lastKey = k; lastMode = m;
+        repaint (liveAreas()[0]);
+        repaint (liveAreas()[1]);
     }
+    const juce::String a = stepsText, b = shiftText;
+    updateTexts();
+    if (a != stepsText || b != shiftText) repaint (liveAreas()[3]);
 }
 
-// ================================================================================================ Editor
+// ------------------------------------------------------------------------------------------------ fixed artwork
+
+void ContinuoPanel::paintBackdrop (juce::Graphics& g)
+{
+    g.setColour (panel());
+    g.fillRoundedRectangle (getLocalBounds().toFloat(), 12.0f);
+
+    // Header
+    textIn (g, "CONTINUO", titleFont(), titleCentre, titleBaseline, goldText(), juce::Justification::centred);
+    g.setColour (gold());
+    g.fillRect (180.0f, 24.6f, ornamentLeftEnd - 180.0f, 0.8f);
+    g.fillRect (ornamentRightStart, 24.6f, 560.0f - ornamentRightStart, 0.8f);
+    g.fillEllipse (178.2f, 23.2f, 3.6f, 3.6f);
+    g.fillEllipse (558.2f, 23.2f, 3.6f, 3.6f);
+    textAt (g, "PARTICLEDOTS", 22.0f, 29.0f, muted(), 11.0f, juce::Justification::centredLeft, false, 2.5f);
+    textAt (g, headerRightText(), 718.0f, 29.0f, muted(), 11.0f, juce::Justification::centredRight, false, 2.5f);
+
+    // Section frames, each with its title set into the top line
+    for (const auto& f : frames())
+    {
+        g.setColour (gold());
+        g.drawRoundedRectangle (f.x, f.y, f.w, f.h, 10.0f, 0.9f);
+        const juce::String t (f.title);
+        const float tw = widthOf (t, capsFont());
+        const float tx = f.centred ? f.x + f.w * 0.5f - tw * 0.5f : f.x + 18.0f;
+        g.setColour (panel());
+        g.fillRect (tx - 6.0f, f.y - 5.0f, tw + 12.0f, 10.0f);
+        textIn (g, t, capsFont(), tx, f.y + 4.0f, goldText(), juce::Justification::centredLeft);
+    }
+
+    // Row titles and knob labels
+    for (const auto& t : fixedTexts())
+    {
+        if (t.knobLabel) textIn (g, t.text, labelFont(), t.x, t.y, text(), juce::Justification::centred);
+        else             textIn (g, t.text, rowFont(), t.x, t.y, goldText(), juce::Justification::centredLeft);
+    }
+
+    // The knobs' range arcs (7:30 round to 4:30) with a dot at each end
+    for (const int kx : { kStepsX, kShiftX })
+    {
+        juce::Path arc;
+        arc.addCentredArc ((float) kx, (float) kKnobY, kRing, kRing, 0.0f, juce::degreesToRadians (-135.0f), juce::degreesToRadians (135.0f), true);
+        g.setColour (gold());
+        g.strokePath (arc, juce::PathStrokeType (0.9f));
+        const float d = kRing * 0.70710678f;
+        g.fillEllipse ((float) kx - d - 1.8f, (float) kKnobY + d - 1.8f, 3.6f, 3.6f);
+        g.fillEllipse ((float) kx + d - 1.8f, (float) kKnobY + d - 1.8f, 3.6f, 3.6f);
+    }
+
+    // Flow lines that are always there (dotted: only while it counts). Quality counts only in Manual; Scale only in Quantise.
+    const float mx = 667.75f;
+    stroke (g, run ({ { mx, 108.5f }, { mx, 134.5f } }), 0.9f, true);
+    node (g, mx, 108.5f); node (g, mx, 134.5f);
+    const float sx = 326.5f;
+    stroke (g, run ({ { sx, 363.5f }, { sx, 404.5f } }), 0.9f, true);
+    node (g, sx, 363.5f); node (g, sx, 404.5f);
+}
+
+// ------------------------------------------------------------------------------------------------ live drawing
+
+void ContinuoPanel::paintOverChildren (juce::Graphics& g)
+{
+    // The mode's seven chords; the one being played is lit, with its flow line to the live view
+    const int k = juce::roundToInt (apvts.getRawParameterValue (CoParams::key)->load());
+    const int m = juce::roundToInt (apvts.getRawParameterValue (CoParams::mode)->load());
+    const auto sp = continuo::spell (k, m);
+    const auto sc = continuo::modeScale (m);
+    float litY = -1.0f;
+    for (int d = 0; d < 7; ++d)
+    {
+        const int pc = sc[(size_t) d];
+        const int q = continuo::diatonicQuality (m, d);
+        const juce::String deg (continuo::degreeName (pc, continuo::qualityIsMinor (q)));
+        const juce::String nm = juce::String (sp.name[continuo::mod12 (k + pc)]) + continuo::kQualitySuffix[q];
+        const float cy = kRowTop + kRowStep * (float) d;
+        const bool on = pc == litPc;
+        if (on) litY = cy;
+        drawLamp (g, 34.0f, cy, on, 3.0f);
+        textIn (g, deg, rowFont(), 48.0f, cy + 4.0f, on ? text() : muted(), juce::Justification::centredLeft);
+        textIn (g, nm, rowFont(), 88.0f, cy + 4.0f, on ? text() : muted(), juce::Justification::centredLeft);
+    }
+    if (litY >= 0.0f)
+    {
+        stroke (g, run ({ { kListRight, litY }, { kGapX, litY }, { kGapX, kChordY }, { kLiveLeft, kChordY } }));
+        node (g, kListRight, litY);
+        node (g, kLiveLeft, kChordY);
+    }
+
+    // Values under the knobs
+    textAt (g, stepsText, (float) kStepsX, (float) kKnobY + 67.0f, muted(), 11.0f);
+    textAt (g, shiftText, (float) kShiftX, (float) kKnobY + 67.0f, muted(), 11.0f);
+}
+
+// ================================================================================================ editor
 
 ContinuoAudioProcessorEditor::ContinuoAudioProcessorEditor (ContinuoAudioProcessor& p)
     : AudioProcessorEditor (p), panel (p)

@@ -30,6 +30,8 @@ target_sources(Continuo PRIVATE
     Source/PluginProcessor.cpp
     Source/PluginEditor.h
     Source/PluginEditor.cpp
+    Source/Controls.h
+    Source/Controls.cpp
     Source/Style.h
 )
 
@@ -42,6 +44,7 @@ target_compile_definitions(Continuo PUBLIC
 target_link_libraries(Continuo
     PRIVATE
         continuo_engine
+        ContinuoFonts
         juce::juce_audio_processors
         juce::juce_gui_basics
     PUBLIC

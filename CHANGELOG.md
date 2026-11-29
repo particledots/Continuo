@@ -1,5 +1,17 @@
 # Changelog
 
+## 0.2.1 — new panel look (look only; waiting for a test in Logic)
+
+- The panel is restyled in the gold "sections" look of Anamnesis 0.3.1: black, gold hairline frames with titles, cream knobs in
+  gold arcs, blue lamps as the only colour, Marcellus title. Sections: Key & Mode, Now playing, Chord, Shape, Transpose, Notes in,
+  Voices, User chords. Flow lines: the lit chord to the live view; Manual to Quality and Quantise to Scale (dotted).
+- Window 740 x 460 (was 720 x 440), still resizable. The four chord colours became blue keys with the letters R / 3 / 5 / 7.
+  Closed menus show names without their bracket.
+- No control, id, order, range, menu list, plugin code or manufacturer code changed; saved projects of 0.1.0 and 0.2.0 load.
+- Fixed artwork is a stored picture; only changed areas are redrawn.
+- Checks added: the title fits its area in the drawn pixels at five window sizes; every text and menu entry fits; the live update is
+  lighter than drawing the whole panel; panel pictures at 75 % and 200 % join the run's pictures. Plugin-layer check: 336 checks.
+
 ## 0.2.0 — milestone 2 (built and tested in Logic 2026-11-21)
 
 - Logic test result (Bryn, Intel Mac, macOS 12.7.8, Logic 10.7.8): every step worked perfectly: panel live at 0.2.0,

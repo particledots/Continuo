@@ -12,15 +12,20 @@
 //      with every sent note switched off, and no stray note-off follows.
 //   7. Stuck-note fuzz through the real plugin: random notes, controllers, block sizes (including 0 and 1), control
 //      changes, transport stops, resets (and, in a second run, bypass). After every key is released nothing sounds.
-//   8. The panel opens at its design size and draws. --snapshot <folder> writes pictures of it.
+//   8. The panel opens at its design size and draws; the title "CONTINUO" stays inside its area at every size (also in
+//      the drawn pixels); every text and every menu entry fits its room; the live update is much lighter than drawing
+//      the whole panel. --snapshot <folder> writes pictures of it.
 //   9. Milestone 2 through the plugin: Play mode, Scale, voice switches, user chords; the user chord editor's rule and
 //      clicks on the panel's 12-key strip; a stuck-note fuzz that mostly moves milestone 2's controls.
 
 #include "PluginEditor.h"
+#include "Controls.h"
 #include "PluginProcessor.h"
 #include "Parameters.h"
 
 #include <algorithm>
+#include <chrono>
+#include <cmath>
 #include <cstdio>
 #include <map>
 #include <random>
@@ -610,6 +615,7 @@ static void testMilestone2()
 
 static void testPanel()
 {
+    using namespace CoStyle;
     ContinuoAudioProcessor proc;
     prepare (proc);
     std::unique_ptr<juce::AudioProcessorEditor> ed (proc.createEditorAndMakeActive());
@@ -621,16 +627,181 @@ static void testPanel()
     ed->setSize (ContinuoPanel::W * 3 / 2, ContinuoPanel::H * 3 / 2);
     CHECK (ed->getWidth() == ContinuoPanel::W * 3 / 2, "panel resizes");
     proc.editorBeingDeleted (ed.get());
+    ed.reset();
+
+    // ---- The title fits its area, measured with the panel's own font ...
+    const float tw = titleWidth();
+    CHECK (tw > 60.0f && tw <= titleRight - titleLeft, "title width %.1f fits the title area (%.0f)", tw, titleRight - titleLeft);
+    std::printf ("title \"CONTINUO\": %.1f of %.0f panel units\n", tw, titleRight - titleLeft);
+    // ... and in the drawn pixels at every window size the panel can have (75% to 200%)
+    for (float s : { 0.75f, 1.0f, 1.25f, 1.5f, 2.0f })
+    {
+        ContinuoAudioProcessor p2;
+        prepare (p2);
+        std::unique_ptr<juce::AudioProcessorEditor> e (p2.createEditorAndMakeActive());
+        e->setSize (juce::roundToInt (ContinuoPanel::W * s), juce::roundToInt (ContinuoPanel::H * s));
+        const auto img = e->createComponentSnapshot (e->getLocalBounds(), true, 1.0f);
+        const float sx = (float) e->getWidth() / (float) ContinuoPanel::W;
+        int spill = 0, inside = 0;
+        for (int y = (int) (10 * sx); y < (int) (40 * sx); ++y)
+        {
+            for (int x = (int) std::ceil (titleLeft * sx); x < (int) (titleRight * sx); ++x)
+                if (img.getPixelAt (x, y).getBrightness() > 0.6f) ++inside;
+            for (int x = (int) std::ceil ((ornamentLeftEnd + 1.5f) * sx); x < (int) ((titleLeft - 0.5f) * sx); ++x)
+                if (img.getPixelAt (x, y).getBrightness() > 0.6f) ++spill;
+            for (int x = (int) std::ceil ((titleRight + 0.5f) * sx); x < (int) ((ornamentRightStart - 1.5f) * sx); ++x)
+                if (img.getPixelAt (x, y).getBrightness() > 0.6f) ++spill;
+        }
+        CHECK (inside > 60 && spill == 0, "size %.0f%%: title drawn inside its area (%d lit pixels inside, %d outside)", s * 100.0f, inside, spill);
+        p2.editorBeingDeleted (e.get());
+    }
+
+    // ---- Every text fits its room
+    {
+        int tooWide = 0;
+        auto fit = [&] (const juce::String& what, float w, float room) {
+            if (w > room) { if (++tooWide < 8) std::printf ("  too wide: %s %.1f > %.1f\n", what.toRawUTF8(), w, room); }
+        };
+        for (const auto& f : ContinuoPanel::frames())
+            fit (juce::String ("frame ") + f.title, widthOf (f.title, font (11.0f, false, 2.0f)), f.w - 36.0f);
+        for (const auto& t : ContinuoPanel::fixedTexts())
+            fit (t.text, widthOf (t.text, font (11.0f, false, t.knobLabel ? 1.2f : 1.5f)), t.room);
+        fit ("header left", 22.0f + textWidth ("PARTICLEDOTS", 11.0f, false, 2.5f), ornamentLeftEnd - 70.0f - 8.0f);
+        fit ("header right", textWidth (ContinuoPanel::headerRightText(), 11.0f, false, 2.5f), 718.0f - 568.0f);
+        // switches: label + its lamp inside the room of the control
+        for (auto l : { "ROOT", "1ST", "2ND", "3RD", "CLOSE", "DROP 2", "DROP 3", "SPREAD" })
+            fit (l, widthOf (l, CoSegments::labelFont (CoSegments::Kind::List)), 90.0f - 18.0f - 2.0f);
+        for (auto l : { "QUANTISE", "PERFORM" })
+            fit (l, widthOf (l, CoSegments::labelFont (CoSegments::Kind::List)), 140.0f - 18.0f - 2.0f);
+        for (auto l : { "ROOT", "3RD", "5TH", "7TH" })
+            fit (l, widthOf (l, CoSegments::labelFont (CoSegments::Kind::Option)), 90.0f - 18.0f - 2.0f);
+        for (auto l : { "AUTO", "MANUAL" })
+            fit (l, widthOf (l, CoSegments::labelFont (CoSegments::Kind::Pill)) + 14.0f, 182.0f / 2.0f - 2.0f);
+        // the closed menus: every entry (shortened) inside its menu
+        ContinuoAudioProcessor p3;
+        std::unique_ptr<juce::AudioProcessorEditor> e (p3.createEditorAndMakeActive());
+        auto* editor = dynamic_cast<ContinuoAudioProcessorEditor*> (e.get());
+        float widestMenu = 0.0f;
+        for (const auto& m : editor->getPanel().menus())
+            for (int i = 0; i < m.box->getNumItems(); ++i)
+            {
+                const float w = widthOf (shortName (m.box->getItemText (i)), CoLookAndFeel::comboFont());
+                widestMenu = juce::jmax (widestMenu, w);
+                fit (juce::String (m.name) + ": " + m.box->getItemText (i), w, CoLookAndFeel::comboRoom (m.box->getWidth()));
+            }
+        // the knobs' values, for every value
+        for (const char* id : { CoParams::scaleSteps, CoParams::chordShift })
+        {
+            auto* prm = p3.getValueTreeState().getParameter (id);
+            const int n = steps (dynamic_cast<juce::RangedAudioParameter*> (prm));
+            for (int i = 0; i < n; ++i)
+                fit (juce::String (id) + " value", textWidth (prm->getText (prm->convertTo0to1 (prm->getNormalisableRange().start + (float) i), 32), 11.0f), 92.0f);
+        }
+        // the live view: every chord name, readout line, chip and chord-list row, in every key and mode
+        float widestChord = 0.0f, widestTop = 0.0f, widestChip = 0.0f, widestRow = 0.0f;
+        char buf[48];
+        for (int key = 0; key < 12; ++key)
+            for (int mode = 0; mode < continuo::kNumModes; ++mode)
+            {
+                const auto sp = continuo::spell (key, mode);
+                continuo::Settings st; st.key = key; st.mode = mode;
+                for (int q = 0; q < continuo::kNumQualities; ++q)
+                    for (int root = 0; root < 12; ++root)
+                        for (int shift : { -24, -7, 0, 5, 24 })
+                        {
+                            st.chordShift = shift;
+                            continuo::Chord c; c.root = 60 + root; c.quality = q;
+                            continuo::chordName (st, c, buf, sizeof (buf));
+                            const float w = textWidth (juce::String::fromUTF8 (buf), 32.0f);
+                            widestChord = juce::jmax (widestChord, w);
+                            if (w > CoUI::LiveView::textRoom) fit (juce::String ("chord ") + juce::String (buf), w, CoUI::LiveView::textRoom);
+                        }
+                for (int n = 0; n < 128; ++n)
+                {
+                    continuo::noteName (n, sp, buf, sizeof (buf));
+                    const float chip = textWidth ("7 " + juce::String::fromUTF8 (buf), 11.0f, false, 1.0f);
+                    widestChip = juce::jmax (widestChip, chip);
+                    if (chip > CoUI::LiveView::chipTextRoom) fit (juce::String ("chip ") + juce::String (buf), chip, CoUI::LiveView::chipTextRoom);
+                    for (int minor = 0; minor < 2; ++minor)
+                        for (int pc = 0; pc < 12; ++pc)
+                        {
+                            if (n > 11) break;
+                            const juce::String top = juce::String ("IN  ") + juce::String::fromUTF8 (buf) + "  \xc2\xb7  DEGREE "
+                                                   + juce::String (continuo::degreeName (pc, minor != 0));
+                            const float w = textWidth (top, 11.0f, false, 1.5f);
+                            widestTop = juce::jmax (widestTop, w);
+                            if (w > CoUI::LiveView::textRoom) fit (top, w, CoUI::LiveView::textRoom);
+                        }
+                }
+                const auto sc = continuo::modeScale (mode);
+                for (int d = 0; d < 7; ++d)
+                {
+                    const int pc = sc[(size_t) d];
+                    const int q = continuo::diatonicQuality (mode, d);
+                    const juce::String deg (continuo::degreeName (pc, continuo::qualityIsMinor (q)));
+                    const juce::String nm = juce::String (sp.name[continuo::mod12 (key + pc)]) + continuo::kQualitySuffix[q];
+                    fit ("row degree " + deg, textWidth (deg, 11.0f, false, 1.5f), 40.0f);
+                    const float w = textWidth (nm, 11.0f, false, 1.5f);
+                    widestRow = juce::jmax (widestRow, w);
+                    fit ("row chord " + nm, w, 112.0f);
+                }
+            }
+        CHECK (tooWide == 0, "every text fits its room (%d too wide; widest menu entry %.0f, chord name %.0f of %.0f, readout %.0f of %.0f, chip %.0f of %.0f, list row %.0f of 112)",
+               tooWide, widestMenu, widestChord, CoUI::LiveView::textRoom, widestTop, CoUI::LiveView::textRoom, widestChip, CoUI::LiveView::chipTextRoom, widestRow);
+        p3.editorBeingDeleted (e.get());
+    }
+
+    // ---- Drawing cost: the fixed artwork is a stored picture; only the live areas are redrawn when something changes
+    for (float s : { 1.0f, 2.0f })
+    {
+        ContinuoAudioProcessor p4;
+        prepare (p4);
+        {
+            juce::MidiBuffer in;
+            in.addEvent (juce::MidiMessage::noteOn (1, 64, (juce::uint8) 100), 0);
+            run (p4, in, 64);
+        }
+        std::unique_ptr<juce::AudioProcessorEditor> e (p4.createEditorAndMakeActive());
+        e->setSize (juce::roundToInt (ContinuoPanel::W * s), juce::roundToInt (ContinuoPanel::H * s));
+        auto* editor = dynamic_cast<ContinuoAudioProcessorEditor*> (e.get());
+        juce::Image img (juce::Image::ARGB, e->getWidth(), e->getHeight(), true);
+        juce::RectangleList<int> liveRects;
+        for (const auto& a : ContinuoPanel::liveAreas())
+            liveRects.add (a.toFloat().transformedBy (juce::AffineTransform::scale (s)).getSmallestIntegerContainer());
+        auto timeIt = [&] (bool liveOnly, int n)
+        {
+            const auto t0 = std::chrono::steady_clock::now();
+            for (int i = 0; i < n; ++i)
+            {
+                juce::Graphics g (img);
+                if (liveOnly) g.reduceClipRegion (liveRects);
+                e->paintEntireComponent (g, true);
+            }
+            return std::chrono::duration<double, std::milli> (std::chrono::steady_clock::now() - t0).count() / n;
+        };
+        auto& backdrop = editor->getPanel().getBackdrop();
+        backdrop.setBufferedToImage (false);
+        timeIt (false, 3);
+        const double whole = timeIt (false, 20);
+        backdrop.setBufferedToImage (true);
+        timeIt (true, 3);
+        const double tick = timeIt (true, 60);
+        std::printf ("drawing at size %.0f%%: live update %.2f ms, whole panel every time %.2f ms\n", s * 100.0f, tick, whole);
+        CHECK (tick < 0.6 * whole, "size %.0f%%: the live update (%.2f ms) is much lighter than drawing the whole panel (%.2f ms)", s * 100.0f, tick, whole);
+        CHECK (tick < 6.0, "size %.0f%%: the live update takes %.2f ms (limit 6 ms; 30 updates a second)", s * 100.0f, tick);
+        p4.editorBeingDeleted (e.get());
+    }
 }
 
 static void writeSnapshots (const juce::File& dir)
 {
     dir.createDirectory();
-    auto shoot = [&] (const char* name, std::function<void (ContinuoAudioProcessor&)> setup) {
+    auto shoot = [&] (const char* name, std::function<void (ContinuoAudioProcessor&)> setup, float scale = 1.0f) {
         ContinuoAudioProcessor proc;
         prepare (proc);
         setup (proc);
         std::unique_ptr<juce::AudioProcessorEditor> ed (proc.createEditorAndMakeActive());
+        ed->setSize (juce::roundToInt (ContinuoPanel::W * scale), juce::roundToInt (ContinuoPanel::H * scale));
         const auto image = ed->createComponentSnapshot (ed->getLocalBounds(), true, 1.0f);
         juce::PNGImageFormat png;
         juce::FileOutputStream os (dir.getChildFile (name));
@@ -678,6 +849,8 @@ static void writeSnapshots (const juce::File& dir)
         set (p, CoParams::voiceIds[2], 0);
         hold (p, 62);
     });
+    shoot ("panel-8-size-75.png", [&] (ContinuoAudioProcessor& p) { hold (p, 64); }, 0.75f);
+    shoot ("panel-9-size-200.png", [&] (ContinuoAudioProcessor& p) { hold (p, 64); }, 2.0f);
     shoot ("panel-7-quantise-blues.png", [&] (ContinuoAudioProcessor& p) {     // Quantise, Blues, Eb3 held: Ebmaj7
         set (p, CoParams::scale, 19);
         hold (p, 63);

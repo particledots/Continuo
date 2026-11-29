@@ -5,7 +5,8 @@ inspired by the Instruō harmonàig four-voice diatonic harmonic quantiser. It i
 artwork, and is not affiliated with Instruō. The harmonàig is an analog module with no published firmware; its manual
 was used only to understand what the controls do. The mode and chord tables were built from music theory.
 
-Status: **finished. Milestone 2 of 2 done (version 0.2.0, tested in Logic on 2026-11-21 on the Intel Mac).**
+Status: **finished. Milestone 2 of 2 done (version 0.2.0, tested in Logic on 2026-11-21 on the Intel Mac).** Version 0.2.1
+(2026-11-29) is a look-only restyle of the panel (see "The panel (0.2.1)"); it is waiting for a test in Logic on the Intel Mac.
 Milestone 1 (0.1.0) was tested in Logic on 2026-11-21 on both Macs.
 
 Milestone 2 test result (Bryn, Intel Mac with macOS 12.7.8 and Logic 10.7.8): every step worked perfectly: version
@@ -23,6 +24,30 @@ Mode, Inversion, Voicing, Manual Quality, Scale steps and Chord shift each chang
 while a chord is held leaves it unchanged and nothing rings on after release; Stop during a held chord silences it;
 bypass while held, then release, silences it, and a note played while bypassed passes through alone; removing the
 plugin while a chord is held left nothing sounding; settings survive save and reopen.
+
+## The panel (0.2.1)
+
+The same controls in the "gold sections" look of Anamnesis 0.3.1: black panel, gold hairline frames with their titles set into
+the top line, cream knob caps in gold range arcs, blue lamps as the only colour (lit = on or chosen), spaced capitals, the title
+in Marcellus between two ornament lines. Nothing but the look changed: no control was renamed, reordered, re-ranged or removed
+(the golden control lists and saved projects of 0.1.0 and 0.2.0 still load), and the plugin and manufacturer codes are the same.
+
+Sections: **Key & Mode** (with the seven chords of the mode), **Now playing** (the note in, the chord name, the keyboard strip,
+the four notes), **Chord** (Auto / Manual, Quality), **Shape** (Inversion, Voicing), **Transpose** (Scale steps, Chord shift),
+**Notes in** (Play mode, Scale), **Voices** and **User chords**.
+
+Gold flow lines show how it works: the chord being played is lit in the mode's list and a line runs from it to the live view;
+a dotted line joins Manual to Quality and another Quantise to Scale (they only count then, so Quality is dimmed in Auto and Scale
+in Perform).
+
+Other changes you can see: the window is 740 x 460 at 100% (it was 720 x 440), still resizable with the same proportions. The
+four chord colours are gone (blue is the only colour): the chord's keys light blue and carry the letters R / 3 / 5 / 7. A closed
+menu shows a name without its bracket ("Ultralocrian", not "Ultralocrian (Super Locrian bb7)"); the open list keeps the full names.
+
+**Drawing**: the fixed artwork is drawn once into a stored picture (again when the window opens or is resized); only what changed
+(the live view, the chord list and its line, the knob values) is redrawn, at most 30 times a second. **Checked on every push**
+(`check/Check.cpp`): the title fits its area in the drawn pixels at 75, 100, 125, 150 and 200 %; every fixed text, every menu entry,
+every chord name, note name and list row fits its room; the live update is much lighter than drawing the whole panel.
 
 ## What it does (milestone 1)
 

@@ -10,7 +10,7 @@ endif()
 
 # The version is the plugin's version in Logic. Raise it with every milestone: macOS and Logic cache a plugin's
 # details and only refresh them when the installed version goes up.
-project(Continuo VERSION 0.2.0 LANGUAGES C CXX)
+project(Continuo VERSION 0.2.1 LANGUAGES C CXX)
 
 set(CMAKE_CXX_STANDARD 17)
 set(CMAKE_CXX_STANDARD_REQUIRED ON)
@@ -37,6 +37,15 @@ if(CONTINUO_BUILD_PLUGIN OR CONTINUO_BUILD_CHECK)
         GIT_SHALLOW    TRUE
     )
     FetchContent_MakeAvailable(JUCE)
+    # The panel's fonts (built into the plugin so it looks and measures the same on every Mac and in the check).
+    juce_add_binary_data(ContinuoFonts
+        HEADER_NAME CoFontData.h
+        NAMESPACE   CoFontData
+        SOURCES
+            plugin/Fonts/SpaceGrotesk-Regular.ttf
+            plugin/Fonts/SpaceGrotesk-Medium.ttf
+            plugin/Fonts/Marcellus-Regular.ttf
+    )
     if(CONTINUO_BUILD_PLUGIN)
         add_subdirectory(plugin)
     endif()
