@@ -7,6 +7,9 @@ const char* const userIds[continuo::kNumUser][3] = {
     { "user1a", "user1b", "user1c" }, { "user2a", "user2b", "user2c" },
     { "user3a", "user3b", "user3c" }, { "user4a", "user4b", "user4c" } };
 
+const char* const chanceIds[4] = { "chanceR", "chance3", "chance5", "chance7" };
+const juce::StringArray voiceStepNames { "Off", "Up", "Down", "Up-Down", "Random" };
+
 const juce::StringArray inversionNames { "Root", "1st", "2nd", "3rd" };
 const juce::StringArray voicingNames   { "Close", "Drop 2", "Drop 3", "Spread" };
 
@@ -68,6 +71,18 @@ Layout createLayout()
                 juce::AudioParameterIntAttributes().withStringFromValueFunction ([] (int v, int) {
                     return "+" + juce::String (v) + " st"; })));
         }
+    // 0.3.0: added at the end (ParameterID version 2). Nothing above this line has changed since 0.1.0.
+    auto add2 = [&l] (std::unique_ptr<juce::RangedAudioParameter> p) { l.add (std::move (p)); };
+    add2 (std::make_unique<juce::AudioParameterChoice> (juce::ParameterID { voiceStep, 2 }, "Voice Step", voiceStepNames, 0));
+    add2 (std::make_unique<juce::AudioParameterChoice> (juce::ParameterID { voiceLeading, 2 }, "Voice Leading",
+                                                        juce::StringArray { "Off", "Smooth" }, 0));
+    add2 (std::make_unique<juce::AudioParameterBool> (juce::ParameterID { randomInversion, 2 }, "Random Inversion", false));
+    add2 (std::make_unique<juce::AudioParameterBool> (juce::ParameterID { randomVoicing, 2 }, "Random Voicing", false));
+    const char* chanceNames[4] = { "Chance Root", "Chance 3rd", "Chance 5th", "Chance 7th" };
+    for (int v = 0; v < 4; ++v)
+        add2 (std::make_unique<juce::AudioParameterInt> (
+            juce::ParameterID { chanceIds[v], 2 }, chanceNames[v], 0, 100, 100,
+            juce::AudioParameterIntAttributes().withStringFromValueFunction ([] (int x, int) { return juce::String (x) + " %"; })));
     return l;
 }
 
@@ -90,6 +105,12 @@ continuo::Settings read (const juce::AudioProcessorValueTreeState& apvts, bool m
         s.playMode = v (playMode);
         s.scale    = v (scale);
         for (int i = 0; i < 4; ++i) s.voiceOn[i] = v (voiceIds[i]) != 0;
+        // 0.3.0 (the three-argument form keeps the milestone switch of 0.1.0; these are live from 0.3.0)
+        s.voiceStep       = v (voiceStep);
+        s.voiceLeading    = v (voiceLeading);
+        s.randomInversion = v (randomInversion) != 0;
+        s.randomVoicing   = v (randomVoicing) != 0;
+        for (int i = 0; i < 4; ++i) s.chance[i] = v (chanceIds[i]);
     }
     return s;
 }

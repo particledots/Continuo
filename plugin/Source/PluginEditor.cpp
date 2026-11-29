@@ -10,6 +10,9 @@ namespace
     // Knob centres (panel units) and the gold range arc's radius.
     constexpr int kKnobY = 361, kStepsX = 62, kShiftX = 158;
     constexpr float kRing = 31.0f;
+    // 0.3.0: the four Chance knobs (Voice motion row at the bottom of the panel)
+    constexpr int kChanceY = 498;
+    constexpr int kChanceX[4] = { 375, 475, 575, 675 };
 
     // Flow line between the mode's chord list and the live view (in the gap between their frames).
     constexpr float kListRight = 204.5f, kLiveLeft = 214.5f, kGapX = 209.5f, kChordY = 118.5f;
@@ -64,6 +67,13 @@ namespace
     }
 
     const char* const kVoiceLetter[4] = { "R", "3", "5", "7" };
+}
+
+// ================================================================================================ ValueLabel
+
+namespace CoUI
+{
+void ValueLabel::paint (juce::Graphics& g) { textAt (g, txt, (float) getWidth() * 0.5f, 10.0f, muted(), 11.0f); }
 }
 
 // ================================================================================================ UserChords
@@ -297,7 +307,8 @@ const std::vector<ContinuoPanel::Frame>& ContinuoPanel::frames()
         { 14.5f, 52.5f, 190, 250, "KEY & MODE", false },   { 214.5f, 52.5f, 294, 250, "NOW PLAYING", true },
         { 518.5f, 52.5f, 207, 112, "CHORD", false },       { 518.5f, 174.5f, 207, 128, "SHAPE", false },
         { 14.5f, 312.5f, 190, 132, "TRANSPOSE", false },   { 214.5f, 312.5f, 176, 132, "NOTES IN", false },
-        { 400.5f, 312.5f, 108, 132, "VOICES", false },     { 518.5f, 312.5f, 207, 132, "USER CHORDS", false } };
+        { 400.5f, 312.5f, 108, 132, "VOICES", false },     { 518.5f, 312.5f, 207, 132, "USER CHORDS", false },
+        { 14.5f, 454.5f, 300, 126, "VOICE MOTION", false }, { 324.5f, 454.5f, 401, 126, "CHANCE", false } };
     return f;
 }
 
@@ -309,7 +320,11 @@ const std::vector<ContinuoPanel::FixedText>& ContinuoPanel::fixedTexts()
         { "CHORD", 530.5f, 80.5f, false, 183 },          { "QUALITY", 530.5f, 128.5f, false, 183 },
         { "INVERSION", 530.5f, 202.5f, false, 96 },      { "VOICING", 630.5f, 202.5f, false, 90 },
         { "PLAY MODE", 226.5f, 340.5f, false, 152 },     { "SCALE", 226.5f, 398.5f, false, 152 },
-        { "SCALE STEPS", (float) kStepsX, 413.0f, true, 92 }, { "CHORD SHIFT", (float) kShiftX, 413.0f, true, 92 } };
+        { "SCALE STEPS", (float) kStepsX, 413.0f, true, 92 }, { "CHORD SHIFT", (float) kShiftX, 413.0f, true, 92 },
+        { "VOICE STEP", 26.5f, 482.5f, false, 110 },     { "VOICE LEADING", 154.5f, 482.5f, false, 150 },
+        { "RANDOM", 154.5f, 530.5f, false, 150 },
+        { "ROOT", (float) kChanceX[0], (float) kChanceY + 52.0f, true, 92 }, { "3RD", (float) kChanceX[1], (float) kChanceY + 52.0f, true, 92 },
+        { "5TH", (float) kChanceX[2], (float) kChanceY + 52.0f, true, 92 },  { "7TH", (float) kChanceX[3], (float) kChanceY + 52.0f, true, 92 } };
     return t;
 }
 
@@ -338,7 +353,7 @@ ContinuoPanel::ContinuoPanel (ContinuoAudioProcessor& p)
     combo (qualityBox, qualityAtt, quality, { 531, 135, 182, 22 });
 
     // Shape
-    segs (inversion, { "ROOT", "1ST", "2ND", "3RD" }, { 531, 211, 90, 68 }, CoSegments::Kind::List);
+    inversionSeg = &segs (inversion, { "ROOT", "1ST", "2ND", "3RD" }, { 531, 211, 90, 68 }, CoSegments::Kind::List);
     segs (voicing, { "CLOSE", "DROP 2", "DROP 3", "SPREAD" }, { 631, 211, 90, 68 }, CoSegments::Kind::List);
 
     // Transpose
@@ -348,6 +363,18 @@ ContinuoPanel::ContinuoPanel (ContinuoAudioProcessor& p)
     // Notes in
     segs (playMode, { "QUANTISE", "PERFORM" }, { 227, 347, 140, 34 }, CoSegments::Kind::List);
     combo (scaleBox, scaleAtt, scale, { 227, 405, 152, 22 });
+
+    // Voice motion and Chance (0.3.0)
+    segs (voiceStep, { "OFF", "UP", "DOWN", "UP-DOWN", "RANDOM" }, { 27, 487, 118, 75 }, CoSegments::Kind::List);
+    segs (voiceLeading, { "OFF", "SMOOTH" }, { 155, 487, 140, 30 }, CoSegments::Kind::List);
+    randomInvSeg = &segs (randomInversion, { "INVERSION" }, { 155, 536, 140, 16 }, CoSegments::Kind::Option);
+    segs (randomVoicing, { "VOICING" }, { 155, 552, 140, 16 }, CoSegments::Kind::Option);
+    for (int v = 0; v < 4; ++v)
+    {
+        knob (chanceIds[v], kChanceX[v], kChanceY);
+        chanceLabels[v].setBounds (kChanceX[v] - 46, kChanceY + 57, 92, 16);
+        addAndMakeVisible (chanceLabels[v]);
+    }
 
     // Voices
     const char* vn[4] = { "ROOT", "3RD", "5TH", "7TH" };
@@ -407,6 +434,7 @@ void ContinuoPanel::updateTexts()
 {
     stepsText = P (apvts, CoParams::scaleSteps).getCurrentValueAsText();
     shiftText = P (apvts, CoParams::chordShift).getCurrentValueAsText();
+    for (int v = 0; v < 4; ++v) chanceText[v] = P (apvts, CoParams::chanceIds[v]).getCurrentValueAsText();
 }
 
 juce::Array<juce::Rectangle<int>> ContinuoPanel::liveAreas()
@@ -448,9 +476,15 @@ void ContinuoPanel::timerCallback()
         repaint (liveAreas()[0]);
         repaint (liveAreas()[1]);
     }
+    // Smooth voice leading chooses the inversion itself (and random inversion is ignored): both are dimmed
+    const int vl = juce::roundToInt (apvts.getRawParameterValue (CoParams::voiceLeading)->load());
+    if (inversionSeg != nullptr) inversionSeg->setAlpha (vl == 1 ? dimAlpha : 1.0f);
+    if (randomInvSeg != nullptr) randomInvSeg->setAlpha (vl == 1 ? dimAlpha : 1.0f);
+
     const juce::String a = stepsText, b = shiftText;
     updateTexts();
     if (a != stepsText || b != shiftText) repaint (liveAreas()[3]);
+    for (int v = 0; v < 4; ++v) chanceLabels[v].setText (chanceText[v]);
 }
 
 // ------------------------------------------------------------------------------------------------ fixed artwork
@@ -491,15 +525,18 @@ void ContinuoPanel::paintBackdrop (juce::Graphics& g)
     }
 
     // The knobs' range arcs (7:30 round to 4:30) with a dot at each end
-    for (const int kx : { kStepsX, kShiftX })
+    std::vector<juce::Point<int>> centres { { kStepsX, kKnobY }, { kShiftX, kKnobY } };
+    for (int v = 0; v < 4; ++v) centres.push_back ({ kChanceX[v], kChanceY });
+    for (const auto& c : centres)
     {
+        const int kx = c.x, ky = c.y;
         juce::Path arc;
-        arc.addCentredArc ((float) kx, (float) kKnobY, kRing, kRing, 0.0f, juce::degreesToRadians (-135.0f), juce::degreesToRadians (135.0f), true);
+        arc.addCentredArc ((float) kx, (float) ky, kRing, kRing, 0.0f, juce::degreesToRadians (-135.0f), juce::degreesToRadians (135.0f), true);
         g.setColour (gold());
         g.strokePath (arc, juce::PathStrokeType (0.9f));
         const float d = kRing * 0.70710678f;
-        g.fillEllipse ((float) kx - d - 1.8f, (float) kKnobY + d - 1.8f, 3.6f, 3.6f);
-        g.fillEllipse ((float) kx + d - 1.8f, (float) kKnobY + d - 1.8f, 3.6f, 3.6f);
+        g.fillEllipse ((float) kx - d - 1.8f, (float) ky + d - 1.8f, 3.6f, 3.6f);
+        g.fillEllipse ((float) kx + d - 1.8f, (float) ky + d - 1.8f, 3.6f, 3.6f);
     }
 
     // Flow lines that are always there (dotted: only while it counts). Quality counts only in Manual; Scale only in Quantise.
@@ -515,35 +552,49 @@ void ContinuoPanel::paintBackdrop (juce::Graphics& g)
 
 void ContinuoPanel::paintOverChildren (juce::Graphics& g)
 {
-    // The mode's seven chords; the one being played is lit, with its flow line to the live view
-    const int k = juce::roundToInt (apvts.getRawParameterValue (CoParams::key)->load());
-    const int m = juce::roundToInt (apvts.getRawParameterValue (CoParams::mode)->load());
-    const auto sp = continuo::spell (k, m);
-    const auto sc = continuo::modeScale (m);
-    float litY = -1.0f;
-    for (int d = 0; d < 7; ++d)
+    // Only what lies in the area being redrawn is drawn (text is the expensive part).
+    const auto clip = g.getClipBounds();
+    const auto areas = liveAreas();
+    const bool listArea = clip.intersects (areas[0]) || clip.intersects (areas[1]) || clip.intersects (areas[2]);
+
+    if (listArea)
     {
-        const int pc = sc[(size_t) d];
-        const int q = continuo::diatonicQuality (m, d);
-        const juce::String deg (continuo::degreeName (pc, continuo::qualityIsMinor (q)));
-        const juce::String nm = juce::String (sp.name[continuo::mod12 (k + pc)]) + continuo::kQualitySuffix[q];
-        const float cy = kRowTop + kRowStep * (float) d;
-        const bool on = pc == litPc;
-        if (on) litY = cy;
-        drawLamp (g, 34.0f, cy, on, 3.0f);
-        textIn (g, deg, rowFont(), 48.0f, cy + 4.0f, on ? text() : muted(), juce::Justification::centredLeft);
-        textIn (g, nm, rowFont(), 88.0f, cy + 4.0f, on ? text() : muted(), juce::Justification::centredLeft);
-    }
-    if (litY >= 0.0f)
-    {
-        stroke (g, run ({ { kListRight, litY }, { kGapX, litY }, { kGapX, kChordY }, { kLiveLeft, kChordY } }));
-        node (g, kListRight, litY);
-        node (g, kLiveLeft, kChordY);
+        // The mode's seven chords; the one being played is lit, with its flow line to the live view
+        const int k = juce::roundToInt (apvts.getRawParameterValue (CoParams::key)->load());
+        const int m = juce::roundToInt (apvts.getRawParameterValue (CoParams::mode)->load());
+        const auto sp = continuo::spell (k, m);
+        const auto sc = continuo::modeScale (m);
+        float litY = -1.0f;
+        for (int d = 0; d < 7; ++d)
+        {
+            const int pc = sc[(size_t) d];
+            const int q = continuo::diatonicQuality (m, d);
+            const juce::String deg (continuo::degreeName (pc, continuo::qualityIsMinor (q)));
+            const juce::String nm = juce::String (sp.name[continuo::mod12 (k + pc)]) + continuo::kQualitySuffix[q];
+            const float cy = kRowTop + kRowStep * (float) d;
+            const bool on = pc == litPc;
+            if (on) litY = cy;
+            if (clip.intersects (areas[0]))
+            {
+                drawLamp (g, 34.0f, cy, on, 3.0f);
+                textIn (g, deg, rowFont(), 48.0f, cy + 4.0f, on ? text() : muted(), juce::Justification::centredLeft);
+                textIn (g, nm, rowFont(), 88.0f, cy + 4.0f, on ? text() : muted(), juce::Justification::centredLeft);
+            }
+        }
+        if (litY >= 0.0f)
+        {
+            stroke (g, run ({ { kListRight, litY }, { kGapX, litY }, { kGapX, kChordY }, { kLiveLeft, kChordY } }));
+            node (g, kListRight, litY);
+            node (g, kLiveLeft, kChordY);
+        }
     }
 
     // Values under the knobs
-    textAt (g, stepsText, (float) kStepsX, (float) kKnobY + 67.0f, muted(), 11.0f);
-    textAt (g, shiftText, (float) kShiftX, (float) kKnobY + 67.0f, muted(), 11.0f);
+    if (clip.intersects (areas[3]))
+    {
+        textAt (g, stepsText, (float) kStepsX, (float) kKnobY + 67.0f, muted(), 11.0f);
+        textAt (g, shiftText, (float) kShiftX, (float) kKnobY + 67.0f, muted(), 11.0f);
+    }
 }
 
 // ================================================================================================ editor

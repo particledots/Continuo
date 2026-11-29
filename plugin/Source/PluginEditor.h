@@ -1,4 +1,5 @@
-// The Continuo panel, in the gold "sections" look of Anamnesis 0.3.1 (approved 2026-11-29). Laid out at 740 x 460 units
+// 0.3.0 grows the panel downwards (Voice motion and Chance); nothing above it moved.
+// The Continuo panel, in the gold "sections" look of Anamnesis 0.3.1 (approved 2026-11-29). Laid out at 740 x 596 units
 // and scaled as a whole when the window is resized. Controls and their ids are unchanged; only the look changed.
 //
 // Drawing is split in two so the panel stays light to draw:
@@ -34,6 +35,17 @@ namespace CoUI
         int slot = 0;
         int shown[3] { -1, -1, -1 };
         void current (int out[3]) const;
+    };
+
+    // A small text under a knob (the Chance values). It repaints itself only when its text changes.
+    class ValueLabel final : public juce::Component
+    {
+    public:
+        ValueLabel() { setInterceptsMouseClicks (false, false); }
+        void setText (const juce::String& t) { if (t != txt) { txt = t; repaint(); } }
+        void paint (juce::Graphics&) override;
+    private:
+        juce::String txt;
     };
 
     // The live chord: note in, chord name, keyboard strip with the four notes, note names.
@@ -97,9 +109,12 @@ private:
     std::vector<std::unique_ptr<CoKnob>> knobs;
     CoUI::UserChords userChords;
     CoUI::LiveView live;
+    CoUI::ValueLabel chanceLabels[4];
 
     int litPc = -1, lastKey = -1, lastMode = -1, lastQuality = -1;
-    juce::String stepsText, shiftText;
+    juce::String stepsText, shiftText, chanceText[4];
+    CoSegments* inversionSeg = nullptr;
+    CoSegments* randomInvSeg = nullptr;
 
     void timerCallback() override;
     void updateTexts();

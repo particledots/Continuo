@@ -23,6 +23,13 @@ namespace CoParams
     // Milestone 2
     inline constexpr const char* playMode   = "playMode";     // Quantise / Perform
     inline constexpr const char* scale      = "scale";        // Off + 28 scales
+    // 0.3.0 (added at the end of the list, ParameterID version 2)
+    inline constexpr const char* voiceStep       = "voiceStep";        // Off, Up, Down, Up-Down, Random
+    inline constexpr const char* voiceLeading    = "voiceLeading";     // Off, Smooth
+    inline constexpr const char* randomInversion = "randomInversion";
+    inline constexpr const char* randomVoicing   = "randomVoicing";
+    extern const char* const chanceIds[4];                             // chanceR, chance3, chance5, chance7 (0..100 %)
+    extern const juce::StringArray voiceStepNames;                     // Off, Up, Down, Up-Down, Random
     extern const char* const voiceIds[4];                     // voiceR, voice3, voice5, voice7
     extern const char* const userIds[continuo::kNumUser][3];  // user1a .. user4c: semitones above the root (0 = empty)
 

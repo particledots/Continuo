@@ -1,5 +1,21 @@
 # Changelog
 
+## 0.3.0 — voice motion (built 2026-11-29; waiting for its test in Logic)
+
+- New controls, added at the end of the list (ParameterID version 2; the first 26 are unchanged): Voice Step (Off, Up, Down,
+  Up-Down, Random), Voice Leading (Off, Smooth), Random Inversion, Random Voicing, Chance Root / 3rd / 5th / 7th (0-100 %).
+  All off or at 100 % by default: a new Continuo plays exactly like 0.2.1 until they are used.
+- Voice Step: one chord note per key press, up, down, up-and-down or random through the voices that are switched on.
+- Smooth voice leading: the inversion and octave (12 candidates) that moves least from the last chord; ignores the Inversion list.
+- Chance: each voice sounds with its own probability; if all miss, the likeliest voice sounds (a rest in Voice Step mode).
+- Every choice is made at note-on and recorded; changes while held apply from the next note; note-offs come from the record.
+- Panel: a new bottom row (Voice motion, Chance); window 740 x 596 (was 740 x 460). The panel shows the notes actually sent.
+- Checks: engine test extended (voice step, chance, random inversion and voicing, same seed same run, smooth against brute force,
+  stuck-note fuzz with the new settings); plugin-layer check: golden list and saved project of 0.3.0, fuzz of the new controls
+  with and without bypass, directed tests, panel texts and the drawing cost for the new row, panel picture with the new controls.
+- Scripter scripts added in `tools/scripter/` (no plugin change): Mirror, Strum, Guard and stuck-note-proof versions of the Markov
+  melody and Euclidean rhythm generators.
+
 ## 0.2.1 — new panel look (look only; built and tested in Logic 2026-11-29)
 
 - Logic test result (Bryn, Intel Mac, macOS 12.7.8, Logic 10.7.8): all six steps passed, "looks great". CI (run 46281240129):

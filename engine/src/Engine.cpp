@@ -22,6 +22,11 @@ namespace continuo
 
     Chord buildChord (const Settings& s, int inputNote)
     {
+        return buildChord (s, inputNote, s.inversion, s.voicing, true);
+    }
+
+    Chord buildChord (const Settings& s, int inputNote, int inversion, int voicing, bool applySwitches)
+    {
         Chord c;
         const int key  = clampInt (s.key, 0, 11);
         const int mode = clampInt (s.mode, 0, kNumModes - 1);
@@ -58,12 +63,12 @@ namespace continuo
             voice[count] = i + 1;
             ++count;
         }
-        invertAndVoice (tones, voice, count, s.inversion, s.voicing);
+        invertAndVoice (tones, voice, count, clampInt (inversion, 0, 3), clampInt (voicing, 0, 3));
 
         const int shift = clampInt (s.chordShift, -24, 24);
         for (int i = 0; i < count; ++i)
         {
-            if (! s.voiceOn[voice[i]]) continue;
+            if (applySwitches && ! s.voiceOn[voice[i]]) continue;
             c.pitch[c.count] = foldIntoRange (tones[i] + shift);
             c.voice[c.count] = voice[i];
             ++c.count;
@@ -106,17 +111,133 @@ namespace continuo
         held_ = 0;
     }
 
-    void NoteEngine::noteOn (int channel, int note, int velocity, int offset, const Settings& s, Sink& out)
+    uint32_t NoteEngine::nextRandom()
+    {
+        rng_ ^= rng_ << 13; rng_ ^= rng_ >> 17; rng_ ^= rng_ << 5;   // xorshift32
+        return rng_;
+    }
+
+    bool NoteEngine::roll (int percent)
+    {
+        if (percent >= 100) return true;
+        if (percent <= 0) return false;
+        return (int) (nextRandom() % 100u) < percent;
+    }
+
+    void NoteEngine::forgetMemory()
+    {
+        stepCounter_ = 0;
+        lastCount_ = 0;
+        for (int& p : lastPitch_) p = -1;
+    }
+
+    // The least total movement when `n` sorted notes `a` are matched, in order, into `m` sorted notes `b` (n <= m).
+    static int pairCost (const int* a, int n, const int* b, int m)
+    {
+        if (n == 0) return 0;
+        if (m < n) return 1 << 28;
+        int d = a[0] - b[0]; if (d < 0) d = -d;
+        const int take = d + pairCost (a + 1, n - 1, b + 1, m - 1);   // a[0] goes to b[0]
+        if (m == n) return take;
+        const int skip = pairCost (a, n, b + 1, m - 1);                // b[0] is left out
+        return take < skip ? take : skip;
+    }
+
+    // Smooth voice leading: of the four inversions, each also an octave down or up, the one that moves least from
+    // the last chord. A tie goes to the lower inversion, then to the smaller octave move. With no last chord: root
+    // position, no octave move.
+    void NoteEngine::bestInversion (const Settings& s, int note, int voicing, int& inversion, int& octaveShift) const
+    {
+        inversion = 0; octaveShift = 0;
+        if (lastCount_ == 0) return;
+        int bestCost = 1 << 30;
+        static const int shifts[3] = { 0, -12, 12 };
+        for (int inv = 0; inv < 4; ++inv)
+            for (int sh : shifts)
+            {
+                Chord f = buildChord (s, note, inv, voicing, false);
+                bool inRange = true;
+                for (int i = 0; i < f.count; ++i)
+                {
+                    f.pitch[i] += sh;
+                    inRange = inRange && f.pitch[i] >= 0 && f.pitch[i] <= 127;
+                }
+                if (! inRange) continue;
+                const int cost = f.count <= lastCount_ ? pairCost (f.pitch, f.count, lastPitch_, lastCount_)
+                                                       : pairCost (lastPitch_, lastCount_, f.pitch, f.count);
+                if (cost < bestCost) { bestCost = cost; inversion = inv; octaveShift = sh; }
+            }
+    }
+
+    Chord NoteEngine::noteOn (int channel, int note, int velocity, int offset, const Settings& s, Sink& out)
     {
         channel &= 15;
         note = clampInt (note, 0, 127);
-        if (velocity <= 0) { noteOff (channel, note, 0, offset, out); return; }
+        if (velocity <= 0) { noteOff (channel, note, 0, offset, out); return Chord(); }
         velocity = clampInt (velocity, 1, 127);
 
         if (rec_[channel][note].active)   // pressed again without a release: end the previous chord first
             release (channel, note, 0, offset, out);
 
-        const Chord c = buildChord (s, note);
+        // A changed Voice Step or Voice Leading setting starts that feature afresh.
+        if (s.voiceStep != seenStep_)       { seenStep_ = s.voiceStep; stepCounter_ = 0; }
+        if (s.voiceLeading != seenLeading_) { seenLeading_ = s.voiceLeading; lastCount_ = 0; }
+
+        // Inversion and voicing: decided now (smooth voice leading beats random inversion beats the menu).
+        const int voicing = s.randomVoicing ? (int) (nextRandom() % 4u) : clampInt (s.voicing, 0, 3);
+        int inversion = clampInt (s.inversion, 0, 3), octaveShift = 0;
+        if (s.voiceLeading == 1)      bestInversion (s, note, voicing, inversion, octaveShift);
+        else if (s.randomInversion)   inversion = (int) (nextRandom() % 4u);
+
+        Chord full = buildChord (s, note, inversion, voicing, false);   // every voice, before the switches
+        for (int i = 0; i < full.count; ++i) full.pitch[i] += octaveShift;   // smooth voice leading only; always inside 0..127
+        lastCount_ = full.count;
+        for (int i = 0; i < 4; ++i) lastPitch_[i] = i < full.count ? full.pitch[i] : -1;
+
+        // Which of the chord's notes take part (the switches), then Voice Step, then Chance.
+        int cand[4], nc = 0;
+        for (int i = 0; i < full.count; ++i)
+            if (s.voiceOn[full.voice[i]]) cand[nc++] = i;
+
+        bool play[4] = { false, false, false, false };
+        if (nc > 0 && s.voiceStep != 0)
+        {
+            int pos = 0;
+            const int c = stepCounter_++;
+            switch (s.voiceStep)
+            {
+                case 1:  pos = c % nc; break;                                         // up
+                case 2:  pos = nc - 1 - (c % nc); break;                              // down
+                case 3:  { const int period = nc > 1 ? 2 * nc - 2 : 1; const int m = c % period;
+                           pos = m < nc ? m : 2 * nc - 2 - m; break; }               // up and down
+                default: pos = (int) (nextRandom() % (uint32_t) nc); break;           // random
+            }
+            const int i = cand[pos];
+            play[i] = roll (s.chance[full.voice[i]]);                                 // a miss is a rest
+        }
+        else if (nc > 0)
+        {
+            bool any = false;
+            for (int k = 0; k < nc; ++k)
+            {
+                const int i = cand[k];
+                play[i] = roll (s.chance[full.voice[i]]);
+                any = any || play[i];
+            }
+            if (! any)                                                                // never silent: the likeliest voice
+            {
+                int bi = cand[0];
+                for (int k = 1; k < nc; ++k)
+                    if (s.chance[full.voice[cand[k]]] > s.chance[full.voice[bi]]) bi = cand[k];
+                play[bi] = true;
+            }
+        }
+
+        Chord c;
+        c.input = full.input; c.root = full.root; c.quality = full.quality; c.borrowedFrom = full.borrowedFrom;
+        for (int i = 0; i < full.count; ++i)
+            if (play[i]) { c.pitch[c.count] = full.pitch[i]; c.voice[c.count] = full.voice[i]; ++c.count; }
+
         Record& r = rec_[channel][note];
         r.active = true;
         r.cut = false;
@@ -132,6 +253,7 @@ namespace continuo
                 out.send (offset, 0x90 | channel, p, velocity);
         }
         ++held_;
+        return c;
     }
 
     void NoteEngine::release (int channel, int note, int releaseVelocity, int offset, Sink& out)
@@ -192,6 +314,7 @@ namespace continuo
     void NoteEngine::allOff (int offset, Sink& out)
     {
         for (int ch = 0; ch < 16; ++ch) allOffChannel (ch, offset, out);
+        forgetMemory();   // transport stop / reset: voice step starts again, voice leading forgets the last chord
     }
 
     void NoteEngine::forgetKey (int channel, int note)

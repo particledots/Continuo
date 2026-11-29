@@ -14,13 +14,18 @@
 //   9. Range: every note 0..127 with thousands of random settings stays inside 0..127 (moved by octaves).
 //  10. Note handling: shared pitches, changes while held, the same key twice, velocity 0, channels and velocity kept,
 //      poly aftertouch, all-off per channel and in total.
+//  10b. 0.3.0 voice motion: voice step (up, down, up-down, random, with voices switched off), per-voice chance, random
+//      inversion and voicing, smooth voice leading (the chosen inversion is the cheapest, ignores the menu, starts in
+//      root position, forgets on all-off), identical runs from one seed, nothing changes while keys are held.
 //  11. Stuck-note fuzz: hundreds of thousands of random key presses / releases / setting changes / all-offs. Every
 //      note-on is matched by exactly one note-off, a sounding pitch is never switched on again, a silent one is never
 //      switched off, and after every key is released nothing is left sounding.
 
 #include "continuo/Engine.h"
 
+#include <algorithm>
 #include <cstdio>
+#include <cstdlib>
 #include <cstring>
 #include <random>
 #include <string>
@@ -587,6 +592,223 @@ static void testNoteHandling()
 
 // ---------------------------------------------------------------------------------------------- 11 fuzz
 
+// ---------------------------------------------------------------------------------------------- 10b voice motion
+
+// Press one key (and release it); return the notes that sounded, low to high.
+static std::vector<int> press (NoteEngine& e, const Settings& s, int note, int ch = 0)
+{
+    ModelSink out;
+    const Chord c = e.noteOn (ch, note, 100, 0, s, out);
+    std::vector<int> sent;
+    for (auto& ev : out.events) if ((ev.status & 0xF0) == 0x90) sent.push_back (ev.d1);
+    const std::vector<int> got = pitches (c);
+    CHECK (sent == got, "the returned chord (%s) is what was sent (%s)", str (got).c_str(), str (sent).c_str());
+    e.noteOff (ch, note, 0, 0, out);
+    CHECK (out.sounding() == 0 && out.errors == 0, "press and release leaves nothing on");
+    return sent;
+}
+
+static int movement (const std::vector<int>& a, const std::vector<int>& b)   // for equal-sized chords, tone by tone
+{
+    int m = 0;
+    for (size_t i = 0; i < a.size() && i < b.size(); ++i) m += std::abs (a[i] - b[i]);
+    return m;
+}
+
+static void testMotion()
+{
+    // Defaults: nothing new changes anything.
+    {
+        NoteEngine e;
+        Settings s;
+        for (int n = 36; n < 100; ++n)
+            CHECK (press (e, s, n) == pitches (buildChord (s, n)), "defaults give the 0.2.1 chord for note %d", n);
+    }
+
+    // Voice Step.
+    {
+        Settings s;
+        const int cm7[4] = { 60, 64, 67, 71 };
+        s.voiceStep = 1;                       // up
+        NoteEngine e;
+        for (int i = 0; i < 9; ++i) { const auto v = press (e, s, 60); CHECK (v.size() == 1 && v[0] == cm7[i % 4], "up %d", i); }
+        s.voiceStep = 2; NoteEngine d;         // down
+        for (int i = 0; i < 9; ++i) { const auto v = press (d, s, 60); CHECK (v.size() == 1 && v[0] == cm7[3 - i % 4], "down %d", i); }
+        s.voiceStep = 3; NoteEngine u;         // up and down: R 3 5 7 5 3 R 3 ...
+        const int ud[12] = { 0, 1, 2, 3, 2, 1, 0, 1, 2, 3, 2, 1 };
+        for (int i = 0; i < 12; ++i) { const auto v = press (u, s, 60); CHECK (v.size() == 1 && v[0] == cm7[ud[i]], "up-down %d", i); }
+        s.voiceOn[2] = false;                  // the 5th takes no part: R 3 7
+        s.voiceStep = 1; NoteEngine w;
+        const int sk[6] = { 60, 64, 71, 60, 64, 71 };
+        for (int i = 0; i < 6; ++i) { const auto v = press (w, s, 60); CHECK (v.size() == 1 && v[0] == sk[i], "up without the 5th %d", i); }
+        s.voiceOn[0] = s.voiceOn[1] = s.voiceOn[3] = false;   // nothing takes part: silence, never a stuck key
+        NoteEngine z;
+        CHECK (press (z, s, 60).empty(), "all voices off: silent");
+        // random: every voice turns up, all inside the chord
+        s = Settings(); s.voiceStep = 4; NoteEngine r;
+        int seen[4] = {};
+        for (int i = 0; i < 400; ++i)
+        {
+            const auto v = press (r, s, 60);
+            CHECK (v.size() == 1, "random: one note");
+            for (int k = 0; k < 4; ++k) if (! v.empty() && v[0] == cm7[k]) ++seen[k];
+        }
+        for (int k = 0; k < 4; ++k) CHECK (seen[k] > 60, "random reaches voice %d (%d of 400)", k, seen[k]);
+        // the counter starts again on all-off and when the setting changes
+        s = Settings(); s.voiceStep = 1; NoteEngine c;
+        press (c, s, 60); press (c, s, 60);
+        ModelSink o; c.allOff (0, o);
+        CHECK (press (c, s, 60)[0] == 60, "voice step starts at the root again after all-off");
+        press (c, s, 60);
+        s.voiceStep = 2;
+        CHECK (press (c, s, 60)[0] == 71, "voice step starts afresh when the setting changes");
+    }
+
+    // Chance.
+    {
+        Settings s;
+        NoteEngine e;
+        s.chance[0] = s.chance[1] = s.chance[2] = 0;           // only the 7th can sound
+        for (int i = 0; i < 50; ++i) { const auto v = press (e, s, 60); CHECK (v.size() == 1 && v[0] == 71, "only the 7th"); }
+        s.chance[0] = s.chance[1] = s.chance[2] = s.chance[3] = 0;   // all miss: the likeliest voice, a tie goes to the root
+        CHECK (press (e, s, 60) == std::vector<int> ({ 60 }), "all chances 0: never silent, root");
+        s.chance[2] = 10;
+        CHECK (press (e, s, 60) == std::vector<int> ({ 67 }), "the highest chance wins when every voice misses (5th at 10, others at 0)");
+        s = Settings(); s.chance[1] = 50; NoteEngine h;       // the 3rd half of the time, the rest always
+        int with3 = 0;
+        for (int i = 0; i < 4000; ++i) { const auto v = press (h, s, 60); with3 += v.size() == 4 ? 1 : 0; CHECK (v.size() >= 3, "three voices at least"); }
+        CHECK (with3 > 1800 && with3 < 2200, "chance 50 sounded %d of 4000", with3);
+        // chance 100 uses no random numbers: two engines with different seeds agree
+        Settings t; NoteEngine a, b; a.setSeed (5); b.setSeed (99);
+        for (int i = 0; i < 20; ++i) CHECK (press (a, t, 50 + i) == press (b, t, 50 + i), "chance 100 is not random");
+        // Voice step with chance: a miss is a rest (key held, nothing sounding)
+        s = Settings(); s.voiceStep = 1; s.chance[0] = 0;
+        NoteEngine q; ModelSink o;
+        const Chord c = q.noteOn (0, 60, 100, 0, s, o);
+        CHECK (c.count == 0 && o.sounding() == 0 && q.heldKeyCount() == 1, "voice step miss: a rest, but the key is held");
+        q.noteOff (0, 60, 0, 0, o);
+        CHECK (q.heldKeyCount() == 0 && o.errors == 0 && o.offs == 0, "a rest's release sends nothing");
+    }
+
+    // Random inversion and voicing.
+    {
+        Settings s; s.randomInversion = true; NoteEngine e;
+        bool inv[4] = {};
+        for (int i = 0; i < 300; ++i)
+        {
+            const auto v = press (e, s, 60);
+            CHECK (v.size() == 4, "random inversion keeps four notes");
+            std::vector<int> pcs; for (int x : v) pcs.push_back (x % 12);
+            std::sort (pcs.begin(), pcs.end());
+            CHECK (pcs == std::vector<int> ({ 0, 4, 7, 11 }), "random inversion keeps the chord tones");
+            for (int k = 0; k < 4; ++k) { Settings t; t.inversion = k; if (v == pitches (buildChord (t, 60))) inv[k] = true; }
+        }
+        for (int k = 0; k < 4; ++k) CHECK (inv[k], "random inversion reached inversion %d", k);
+        Settings sv; sv.randomVoicing = true; NoteEngine f;
+        bool vo[4] = {};
+        for (int i = 0; i < 300; ++i)
+        {
+            const auto v = press (f, sv, 60);
+            for (int k = 0; k < 4; ++k) { Settings t; t.voicing = k; if (v == pitches (buildChord (t, 60))) vo[k] = true; }
+        }
+        for (int k = 0; k < 4; ++k) CHECK (vo[k], "random voicing reached voicing %d", k);
+        // the same seed gives the same run; another seed differs
+        Settings a = s; a.randomVoicing = true; a.voiceStep = 4; a.chance[2] = 60;
+        NoteEngine x, y, z; x.setSeed (1234); y.setSeed (1234); z.setSeed (4321);
+        bool same = true, differs = false;
+        for (int i = 0; i < 200; ++i)
+        {
+            const auto px = press (x, a, 48 + i % 30), py = press (y, a, 48 + i % 30), pz = press (z, a, 48 + i % 30);
+            same = same && px == py; differs = differs || px != pz;
+        }
+        CHECK (same, "one seed repeats exactly");
+        CHECK (differs, "another seed differs");
+    }
+
+    // Smooth voice leading.
+    {
+        // The cost, worked out by trying every way of pairing the notes (independent of the engine's own code).
+        auto cost = [] (std::vector<int> a, std::vector<int> b) {
+            if (a.size() > b.size()) std::swap (a, b);          // the smaller chord is matched into the larger
+            std::vector<int> pick (b.size(), 0);
+            for (size_t i = 0; i < a.size(); ++i) pick[i] = 1;   // choose which of b's notes receive a note of a
+            std::sort (pick.begin(), pick.end());
+            int best = 1 << 30;
+            do {
+                size_t k = 0; int c = 0;
+                for (size_t j = 0; j < b.size(); ++j) if (pick[j]) c += std::abs (b[j] - a[k++]);
+                best = std::min (best, c);
+            } while (std::next_permutation (pick.begin(), pick.end()));
+            return best;
+        };
+        std::mt19937 rng (4242);
+        Settings s; s.voiceLeading = 1;
+        for (int trial = 0; trial < 3000; ++trial)
+        {
+            s.key = (int) (rng() % 12); s.mode = (int) (rng() % 14); s.chordShift = (int) (rng() % 25) - 12;
+            s.voicing = (int) (rng() % 4); s.inversion = (int) (rng() % 4); s.randomInversion = rng() & 1;
+            s.manual = rng() & 1; s.quality = (int) (rng() % 12);
+            NoteEngine e;
+            const int n1 = 40 + (int) (rng() % 40), n2 = 40 + (int) (rng() % 40);
+            const auto first = press (e, s, n1);
+            CHECK (first == pitches (buildChord (s, n1, 0, s.voicing, false)), "the first chord is in root position");
+            const auto second = press (e, s, n2);
+            int best = 1 << 30; bool isOne = false;
+            for (int inv = 0; inv < 4; ++inv)
+                for (int sh : { 0, -12, 12 })
+                {
+                    auto f = pitches (buildChord (s, n2, inv, s.voicing, false));
+                    bool ok = true;
+                    for (int& x : f) { x += sh; ok = ok && x >= 0 && x <= 127; }
+                    if (! ok) continue;
+                    best = std::min (best, cost (first, f));
+                    isOne = isOne || f == second;
+                }
+            CHECK (isOne, "smooth: the second chord is one of the 12 candidates");
+            for (int x : second) CHECK (x >= 0 && x <= 127, "smooth: inside 0..127");
+            CHECK (cost (first, second) == best, "smooth: movement %d is the smallest (%d)", cost (first, second), best);
+        }
+        // Cmaj7 then Em7: only the C moves (up to D)
+        {
+            Settings t; t.voiceLeading = 1; NoteEngine e;
+            press (e, t, 60);
+            CHECK (press (e, t, 64) == std::vector<int> ({ 62, 64, 67, 71 }), "Cmaj7 to Em7: C moves to D, E G B stay");
+            CHECK (press (e, t, 67) == std::vector<int> ({ 62, 65, 67, 71 }), "Em7 to G7: E moves to F, G B D stay (inside the octave)");
+        }
+        // the Inversion menu and random inversion make no difference while Smooth is on
+        for (int trial = 0; trial < 200; ++trial)
+        {
+            Settings t; t.voiceLeading = 1; t.key = (int) (rng() % 12); t.mode = (int) (rng() % 14);
+            const int n1 = 40 + (int) (rng() % 40), n2 = 40 + (int) (rng() % 40);
+            std::vector<int> results[4];
+            for (int inv = 0; inv < 4; ++inv)
+            {
+                Settings u = t; u.inversion = inv; u.randomInversion = (inv & 1) != 0;
+                NoteEngine e; press (e, u, n1); results[inv] = press (e, u, n2);
+            }
+            CHECK (results[0] == results[1] && results[1] == results[2] && results[2] == results[3], "smooth ignores Inversion and random inversion");
+        }
+        // all-off forgets the last chord
+        Settings t; t.voiceLeading = 1; NoteEngine e;
+        press (e, t, 60); ModelSink o; e.allOff (0, o);
+        CHECK (press (e, t, 79) == pitches (buildChord (t, 79, 0, 0, false)), "after all-off the next chord is in root position");
+        // a chord with fewer notes (user chord, voices off) still works
+        t.manual = true; t.quality = 8; t.user[0][1] = 0; t.user[0][2] = 0; t.voiceOn[2] = false;
+        for (int i = 0; i < 50; ++i) press (e, t, 40 + i);
+    }
+
+    // A setting changed while a key is held changes nothing for that key.
+    {
+        Settings s; s.voiceStep = 1; NoteEngine e; ModelSink o;
+        e.noteOn (0, 60, 100, 0, s, o); e.noteOn (0, 62, 100, 0, s, o);
+        const int before = o.sounding();
+        Settings t = s; t.voiceStep = 0; t.chance[0] = 0; t.randomInversion = true; t.voiceLeading = 1; t.key = 5;
+        e.noteOff (0, 60, 0, 0, o); e.noteOff (0, 62, 0, 0, o);
+        CHECK (before == 2 && o.sounding() == 0 && o.errors == 0, "release uses the record (%d sounding before)", before);
+        (void) t;
+    }
+}
+
 static void testFuzz()
 {
     std::mt19937 rng (987654);
@@ -608,7 +830,7 @@ static void testFuzz()
             else if (r < 80)  { e.noteOff (ch, note, (int) (rng() % 128), (int) (rng() % 512), out); down[ch][note] = false; }
             else if (r < 95)
             {   // any setting change while notes are held
-                switch (rng() % 12)
+                switch (rng() % 18)
                 {
                     case 0: s.key = (int) (rng() % 12); break;
                     case 1: s.mode = (int) (rng() % 14); break;
@@ -621,7 +843,13 @@ static void testFuzz()
                     case 8: s.playMode = (int) (rng() % 2); break;
                     case 9: s.scale = (int) (rng() % 29); break;
                     case 10: s.voiceOn[rng() % 4] = rng() & 1; break;
-                    default: s.user[rng() % 4][rng() % 3] = (int) (rng() % 12); break;
+                    case 11: s.user[rng() % 4][rng() % 3] = (int) (rng() % 12); break;
+                    case 12: s.voiceStep = (int) (rng() % 5); break;
+                    case 13: s.voiceLeading = (int) (rng() % 2); break;
+                    case 14: s.chance[rng() % 4] = (int) (rng() % 4) * 34 % 101; break;
+                    case 15: s.randomInversion = rng() & 1; break;
+                    case 16: s.randomVoicing = rng() & 1; break;
+                    default: s.chance[rng() % 4] = (int) (rng() % 101); break;
                 }
                 if (rng() % 8 == 0)
                 {   // milestone 2's controls, harder: whole user chords (empty slots too), all voices off and on
@@ -661,6 +889,7 @@ int main()
     testDefaults();
     testRange();
     testNoteHandling();
+    testMotion();
     testFuzz();
     std::printf ("engine tests: %d checks, %d failures\n", checks, failures);
     return failures == 0 ? 0 : 1;

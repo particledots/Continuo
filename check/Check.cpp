@@ -125,7 +125,7 @@ static juce::StringArray dumpLayout (ContinuoAudioProcessor& proc)
 }
 
 // The value every control gets in a golden project: away from its default. Each version uses its own pattern.
-static const char* const kVersions[] = { "0.1.0", "0.2.0" };   // every version that shipped a golden list and state
+static const char* const kVersions[] = { "0.1.0", "0.2.0", "0.3.0" };   // every version that shipped a golden list and state
 static int goldenIndex (juce::RangedAudioParameter* p, int i, const juce::String& version)
 {
     const int n = steps (p), def = juce::roundToInt (p->convertFrom0to1 (p->getDefaultValue()) - p->getNormalisableRange().start);
@@ -160,6 +160,7 @@ static void testControlList (const juce::File& goldenDir, bool writeGolden)
         old.addLines (goldenDir.getChildFile (juce::String ("layout-") + version + ".txt").loadFileAsString());
         old.removeEmptyStrings();
         CHECK (old.size() >= 26, "reference list %s has %d controls", version, old.size());
+        CHECK (old.size() == (juce::String (version) == "0.3.0" ? 34 : 26), "reference list %s has %d controls", version, old.size());
         CHECK (now.size() >= old.size(), "control count %d is smaller than %s's %d", now.size(), version, old.size());
         int same = 0;
         for (int i = 0; i < old.size() && i < now.size(); ++i)
@@ -172,6 +173,10 @@ static void testControlList (const juce::File& goldenDir, bool writeGolden)
     }
     for (int i = 26; i < now.size(); ++i)
         CHECK (now[i].contains (" v2 "), "control added after 0.1.0 must be version 2: %s", now[i].toRawUTF8());
+    // 0.3.0 added eight controls at the very end
+    CHECK (now.size() >= 34, "0.3.0 has at least 34 controls (%d)", now.size());
+    for (int i = 26; i < 34 && i < now.size(); ++i)
+        CHECK (now[i].contains (" v2 "), "0.3.0 control is version 2: %s", now[i].toRawUTF8());
 }
 
 // ------------------------------------------------------------------------------------------------ 2. old projects
@@ -184,15 +189,20 @@ static void testOldProjects (const juce::File& goldenDir)
         CHECK (xml != nullptr, "golden state %s readable", version);
         if (xml == nullptr) continue;
         CHECK (xml->getStringAttribute ("pluginVersion") == version, "golden state is from %s", version);
+        const int count = juce::String (version) == "0.3.0" ? 34 : 26;   // the controls that version had
         juce::MemoryBlock mb;
         juce::AudioProcessor::copyXmlToBinary (*xml, mb);
         ContinuoAudioProcessor proc;
         proc.setStateInformation (mb.getData(), (int) mb.getSize());
         auto params = allParams (proc);
         int same = 0;
-        for (int i = 0; i < (int) params.size() && i < 26; ++i)
+        for (int i = 0; i < (int) params.size() && i < count; ++i)
             same += getIndex (params[(size_t) i]) == goldenIndex (params[(size_t) i], i, version) ? 1 : 0;
-        CHECK (same == 26, "project saved by %s: %d of 26 controls restored", version, same);
+        CHECK (same == count, "project saved by %s: %d of %d controls restored", version, same, count);
+        // Controls added after that version are at their defaults (the old project does not mention them).
+        for (int i = count; i < (int) params.size(); ++i)
+            CHECK (juce::approximatelyEqual (params[(size_t) i]->getValue(), params[(size_t) i]->getDefaultValue()),
+                   "%s project: later control %s is at its default", version, params[(size_t) i]->paramID.toRawUTF8());
         // Saving again and loading gives the same.
         juce::MemoryBlock again;
         proc.getStateInformation (again);
@@ -200,8 +210,8 @@ static void testOldProjects (const juce::File& goldenDir)
         proc2.setStateInformation (again.getData(), (int) again.getSize());
         auto p2 = allParams (proc2);
         int same2 = 0;
-        for (int i = 0; i < 26; ++i) same2 += getIndex (p2[(size_t) i]) == getIndex (params[(size_t) i]) ? 1 : 0;
-        CHECK (same2 == 26, "save and reopen: %d of 26", same2);
+        for (int i = 0; i < (int) params.size(); ++i) same2 += getIndex (p2[(size_t) i]) == getIndex (params[(size_t) i]) ? 1 : 0;
+        CHECK (same2 == (int) params.size(), "save and reopen: %d of %d", same2, (int) params.size());
         // Playing after loading it: every note switched on is switched off again.
         prepare (proc);
         juce::MidiBuffer on, off;
@@ -228,7 +238,7 @@ static void testFlags()
     CHECK (proc.getBusCount (true) == 0 && proc.getBusCount (false) == 0, "no audio buses (%d in, %d out)", proc.getBusCount (true), proc.getBusCount (false));
     CHECK (proc.getLatencySamples() == 0 && proc.getTailLengthSeconds() <= 0.0, "no latency, no tail");
     CHECK (proc.getName() == "Continuo", "name");
-    CHECK (allParams (proc).size() == 26, "26 controls");
+    CHECK (allParams (proc).size() == 34, "34 controls");
 }
 
 // ------------------------------------------------------------------------------------------------ 4. MIDI path
@@ -404,7 +414,7 @@ static void testStops()
 
 // ------------------------------------------------------------------------------------------------ 7. fuzz
 
-static void fuzz (bool withBypass, unsigned seed, bool m2Only = false)
+static void fuzz (bool withBypass, unsigned seed, bool m2Only = false, bool m3Only = false)
 {
     ContinuoAudioProcessor proc;
     FakePlayHead ph;
@@ -471,6 +481,15 @@ static void fuzz (bool withBypass, unsigned seed, bool m2Only = false)
                 if (rng() % 5 == 0) { setIndex (params[2], 1); setIndex (params[3], 8 + (int) (rng() % 4)); }
                 if (rng() % 7 == 0) setIndex (params[2], 0);
             }
+            else if (m3Only)
+            {   // 0.3.0's controls (26..33): voice step, voice leading, random inversion / voicing, the four chances
+                for (int k = (int) (rng() % 4); k > 0; --k)
+                {
+                    auto* p = params[26 + rng() % 8];
+                    setIndex (p, (rng() % 4 == 0) ? 0 : (int) (rng() % (unsigned) steps (p)));
+                }
+                if (rng() % 6 == 0) { auto* p = params[rng() % 26]; setIndex (p, (int) (rng() % (unsigned) steps (p))); }
+            }
             else if (rng() % 3 == 0) { auto* p = params[rng() % params.size()]; setIndex (p, (int) (rng() % (unsigned) steps (p))); }
             if (rng() % 40 == 0) ph.playing = ! ph.playing;
             if (rng() % 200 == 0) proc.reset();
@@ -487,13 +506,13 @@ static void fuzz (bool withBypass, unsigned seed, bool m2Only = false)
         account (run (proc, in, 64), 64);
         int left = 0;
         for (auto& c : sounding) for (int s : c) left += s;
-        CHECK (left == 0, "%s round %d: %d notes still sounding after every key was released", withBypass ? "bypass" : m2Only ? "milestone 2" : "plain", round, left);
+        CHECK (left == 0, "%s round %d: %d notes still sounding after every key was released", withBypass ? "bypass" : m2Only ? "milestone 2" : m3Only ? "0.3.0 motion" : "plain", round, left);
     }
-    CHECK (errors == 0, "%s fuzz: %d note-on / note-off errors", withBypass ? "bypass" : m2Only ? "milestone 2" : "plain", errors);
-    CHECK (orderErrors == 0, "%s fuzz: %d events out of the block or out of order", withBypass ? "bypass" : m2Only ? "milestone 2" : "plain", orderErrors);
-    CHECK (ons == offs, "%s fuzz: %ld ons, %ld offs", withBypass ? "bypass" : m2Only ? "milestone 2" : "plain", ons, offs);
+    CHECK (errors == 0, "%s fuzz: %d note-on / note-off errors", withBypass ? "bypass" : m2Only ? "milestone 2" : m3Only ? "0.3.0 motion" : "plain", errors);
+    CHECK (orderErrors == 0, "%s fuzz: %d events out of the block or out of order", withBypass ? "bypass" : m2Only ? "milestone 2" : m3Only ? "0.3.0 motion" : "plain", orderErrors);
+    CHECK (ons == offs, "%s fuzz: %ld ons, %ld offs", withBypass ? "bypass" : m2Only ? "milestone 2" : m3Only ? "0.3.0 motion" : "plain", ons, offs);
     std::printf ("stuck-note fuzz through the plugin (%s): %ld blocks, %ld note-ons, %ld note-offs, %d errors\n",
-                 withBypass ? "with bypass" : m2Only ? "milestone 2 controls" : "no bypass", blocks, ons, offs, errors + orderErrors);
+                 withBypass ? "with bypass" : m2Only ? "milestone 2 controls" : m3Only ? "0.3.0 motion controls" : "no bypass", blocks, ons, offs, errors + orderErrors);
     proc.setPlayHead (nullptr);
 }
 
@@ -608,6 +627,44 @@ static void testMilestone2()
                && getIndex (P (CoParams::userIds[3][2])) == 0, "slot 4 edited independently (m6 without its 5th)");
         CHECK (getIndex (P (CoParams::userIds[1][0])) == 7, "slot 2 untouched");
         proc.editorBeingDeleted (ed.get());
+    }
+}
+
+// ------------------------------------------------------------------------------------------------ 9b. 0.3.0 voice motion
+
+static void testMotion()
+{
+    auto param = [] (ContinuoAudioProcessor& proc, const char* id) {
+        return dynamic_cast<juce::RangedAudioParameter*> (proc.getValueTreeState().getParameter (id)); };
+    {   // Voice Step Up through the plugin: one note per key press, R 3 5 7 R ..., each with its own note-off
+        ContinuoAudioProcessor proc; prepare (proc);
+        setIndex (param (proc, CoParams::voiceStep), 1);
+        const int expect[5] = { 60, 64, 67, 71, 60 };
+        for (int i = 0; i < 5; ++i)
+        {
+            const auto v = playNote (proc, 60);
+            CHECK (v.size() == 1 && v[0] == expect[i], "voice step up, press %d", i);
+        }
+        ContinuoDisplay::Snapshot snap;
+        CHECK (proc.getDisplay().read (snap) && snap.count == 1 && snap.pitch[0] == 60, "the panel shows the note that was sent");
+    }
+    {   // Chance 0 on three voices: only the 7th
+        ContinuoAudioProcessor proc; prepare (proc);
+        for (const char* id : { CoParams::chanceIds[0], CoParams::chanceIds[1], CoParams::chanceIds[2] }) setIndex (param (proc, id), 0);
+        for (int i = 0; i < 10; ++i) { const auto v = playNote (proc, 60); CHECK (v.size() == 1 && v[0] == 71, "chance: only the 7th"); }
+    }
+    {   // Random inversion keeps the chord tones; smooth voice leading starts in root position
+        ContinuoAudioProcessor proc; prepare (proc);
+        setIndex (param (proc, CoParams::voiceLeading), 1);
+        const auto first = playNote (proc, 60);
+        CHECK (first == std::vector<int> ({ 60, 64, 67, 71 }), "smooth: the first chord is in root position");
+        const auto second = playNote (proc, 64);   // Em7 after Cmaj7: only the C moves, up to D
+        CHECK (second == std::vector<int> ({ 62, 64, 67, 71 }), "smooth: Cmaj7 to Em7 moves only the C to D");
+    }
+    {   // Saved states from 0.2.1: the new controls are at their defaults, so the chord is the same as before
+        ContinuoAudioProcessor proc; prepare (proc);
+        const auto v = playNote (proc, 60);
+        CHECK (v == std::vector<int> ({ 60, 64, 67, 71 }), "defaults: a clear Cmaj7 straight away");
     }
 }
 
@@ -849,6 +906,14 @@ static void writeSnapshots (const juce::File& dir)
         set (p, CoParams::voiceIds[2], 0);
         hold (p, 62);
     });
+    shoot ("panel-10-motion.png", [&] (ContinuoAudioProcessor& p) {            // 0.3.0: smooth, voice step up-down, random voicing, chances
+        set (p, CoParams::voiceLeading, 1);
+        set (p, CoParams::voiceStep, 3);
+        set (p, CoParams::randomVoicing, 1);
+        set (p, CoParams::chanceIds[0], 100); set (p, CoParams::chanceIds[1], 75);
+        set (p, CoParams::chanceIds[2], 30);  set (p, CoParams::chanceIds[3], 0);
+        hold (p, 64);
+    });
     shoot ("panel-8-size-75.png", [&] (ContinuoAudioProcessor& p) { hold (p, 64); }, 0.75f);
     shoot ("panel-9-size-200.png", [&] (ContinuoAudioProcessor& p) { hold (p, 64); }, 2.0f);
     shoot ("panel-7-quantise-blues.png", [&] (ContinuoAudioProcessor& p) {     // Quantise, Blues, Eb3 held: Ebmaj7
@@ -878,6 +943,9 @@ int main (int argc, char** argv)
     fuzz (false, 777);
     fuzz (true, 4242);
     fuzz (false, 2020, true);
+    fuzz (false, 3030, false, true);
+    fuzz (true, 4040, false, true);
+    testMotion();
     testPanel();
     std::printf ("plugin checks: %d checks, %d failed\n", checks, failures);
     return failures == 0 ? 0 : 1;

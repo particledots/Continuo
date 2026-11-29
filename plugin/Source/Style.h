@@ -30,7 +30,7 @@ namespace CoStyle
 
     // The panel is designed at 740 x 460 units and scaled as a whole when the window is resized.
     inline constexpr int panelW = 740;
-    inline constexpr int panelH = 460;
+    inline constexpr int panelH = 596;
 
     // The title "CONTINUO" is centred at x = 370 and must stay between these two x positions at every size (inside the
     // two gold ornament lines; checked by ContinuoCheck, also in the drawn pixels).

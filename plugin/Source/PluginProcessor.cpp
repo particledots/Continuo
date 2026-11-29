@@ -90,8 +90,7 @@ void ContinuoAudioProcessor::process (juce::MidiBuffer& midi, int numSamples, bo
             }
             else
             {
-                engine.noteOn (ch, m.getNoteNumber(), m.getVelocity(), at, s, sink);
-                publish (continuo::buildChord (s, m.getNoteNumber()), s);
+                publish (engine.noteOn (ch, m.getNoteNumber(), m.getVelocity(), at, s, sink), s);   // what was actually sent
             }
             held = true;
         }

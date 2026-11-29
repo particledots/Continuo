@@ -5,7 +5,7 @@ inspired by the Instruō harmonàig four-voice diatonic harmonic quantiser. It i
 artwork, and is not affiliated with Instruō. The harmonàig is an analog module with no published firmware; its manual
 was used only to understand what the controls do. The mode and chord tables were built from music theory.
 
-Status: **finished. Milestone 2 of 2 done (version 0.2.0, tested in Logic on 2026-11-21 on the Intel Mac).** Version 0.2.1
+Status: **version 0.3.0 (2026-11-29) is built and waiting for its test in Logic** (see "Voice motion (0.3.0)"). Before it: **milestone 2 of 2 done (version 0.2.0, tested in Logic on 2026-11-21 on the Intel Mac).** Version 0.2.1
 (2026-11-29) is a look-only restyle of the panel (see "The panel (0.2.1)"), tested in Logic on the Intel Mac on 2026-11-29.
 
 0.2.1 test result (Bryn, Intel Mac with macOS 12.7.8 and Logic 10.7.8): all six test steps passed and the panel "looks great":
@@ -29,6 +29,38 @@ Mode, Inversion, Voicing, Manual Quality, Scale steps and Chord shift each chang
 while a chord is held leaves it unchanged and nothing rings on after release; Stop during a held chord silences it;
 bypass while held, then release, silences it, and a note played while bypassed passes through alone; removing the
 plugin while a chord is held left nothing sounding; settings survive save and reopen.
+
+## Voice motion (0.3.0)
+
+Four additions, all off (or at 100 %) by default, so a new Continuo behaves exactly like 0.2.1 until you use them. They sit in a new
+bottom row of the panel, **Voice motion** and **Chance**; the window is 740 x 596 at 100 % (it was 740 x 460) and nothing above the
+new row moved.
+
+- **Voice Step** (Off, Up, Down, Up-Down, Random): one chord note per key press, moving to the next voice with each new note.
+  *Up* goes from the lowest sounding note to the highest, then starts again; *Down* the other way; *Up-Down* goes up and back
+  without repeating the ends; *Random* picks any. The Voice R / 3 / 5 / 7 switches choose which voices take part. It has no clock of
+  its own: use a repeating note from Logic's Step Sequencer or a Scripter generator (see `tools/scripter/`).
+- **Voice Leading** (Off, Smooth): each chord uses the inversion, and the octave (one down or up), that moves least from the last
+  chord, so Cmaj7 then Em7 only moves the C up to D. The first chord after a stop is in root position. While Smooth is on, the
+  Inversion list and Random Inversion are dimmed: Smooth decides the inversion. Voicing still applies.
+- **Chance** (four knobs, Root / 3rd / 5th / 7th, 0 to 100 %, all 100 %): the probability that each voice sounds.
+- **Random Inversion** and **Random Voicing** (two lamps): a fresh inversion or voicing is picked for every key press.
+
+How they combine (the order at each note-on): chord, then inversion (Smooth beats Random Inversion beats the Inversion list), then
+voicing (random if on), then the voice switches, then Voice Step picks the voice, then Chance rolls. With Voice Step off, if every
+voice misses its chance, the voice with the highest chance sounds (a key press is never silent). With Voice Step on, a miss is a rest.
+
+**Held notes:** every choice is made once, at note-on, and written into that key's record. A chord keeps sounding until its key is
+released and the note-offs come from the record. A setting changed while a key is held applies from the next note. Voice Step's
+counter and Smooth's memory start again on transport stop and when their own setting is changed. The random numbers come from a
+small generator with a fixed start, so the checks repeat exactly (the plugin starts the same way every time it is loaded).
+
+Checks (on every push): the engine test covers each rule above (voice step in all four orders, with voices switched off and with
+nothing taking part; chance with 0, 50 and 100 %; random inversion and voicing reach every value and keep the chord tones; same
+seed, same run; Smooth against a brute-force search of all 12 candidates over 3,000 random settings, and ignoring the Inversion
+list; a rest holds the key but sends nothing) and the stuck-note fuzz now changes the new settings too. The plugin-layer check does
+the same through the plugin, adds a fuzz of only the new controls (with and without bypass), and keeps loading the saved projects
+of 0.1.0, 0.2.0 and 0.3.0.
 
 ## The panel (0.2.1)
 
@@ -158,7 +190,7 @@ The bottom block of the panel, now live:
 ## The controls (fixed from 0.1.0)
 
 Ids, order, ranges and menus never change; anything new is added at the end. `check/golden/` holds the list as shipped
-by 0.1.0 and 0.2.0 (identical) and a project saved by each; every build checks both still load.
+by 0.1.0 and 0.2.0 (identical) and 0.3.0 (the same 26, then 8 more) and a project saved by each; every build checks they all load.
 
 | # | Control | Range | Default | Works from |
 |---|---|---|---|---|
@@ -174,20 +206,27 @@ by 0.1.0 and 0.2.0 (identical) and a project saved by each; every build checks b
 | 10 | Scale | Off (mode notes) + the 28 scales | Off | 0.2.0 |
 | 11-14 | Voice R, 3, 5, 7 | on / off | on | 0.2.0 |
 | 15-26 | User 1-4, 2nd / 3rd / 4th note | 0 (empty) to 11 semitones above the root | 7sus4, 7sus2, 6, m6 | sound from 0.1.0, editor from 0.2.0 |
+| 27 | Voice Step | Off, Up, Down, Up-Down, Random | Off | 0.3.0 |
+| 28 | Voice Leading | Off, Smooth | Off | 0.3.0 |
+| 29 | Random Inversion | on / off | off | 0.3.0 |
+| 30 | Random Voicing | on / off | off | 0.3.0 |
+| 31-34 | Chance Root, 3rd, 5th, 7th | 0 to 100 % | 100 % | 0.3.0 |
 
 ## Later (not planned; only built if asked)
 
-- Live re-voice: changing a setting re-voices held chords at once (the hardware's live mode audition).
-- Random inversion / voicing per note (the manual's sample-and-hold patch example).
-- Each voice on its own MIDI channel (the hardware's separate outputs).
-- Input scaling / mirror (the hardware's CV attenuverter).
-- Automatic smooth voice leading.
-- Fuller chords: stack thirds up the mode or scale for 9ths, 11ths and 13ths (up to seven notes), with more voice switches, a longer keyboard strip and a longer user chord editor.
-- Strum: the chord notes start a few milliseconds or steps apart, forwards only from the key press (no latency); releasing the key mid-strum must never leave a stuck note.
-- Voice step: one chord note per key press, moving to the next voice with each new note (up, down, up-and-down or random), like the hardware's sequential switch. The Voice R / 3 / 5 / 7 switches choose which voices take part. No clock of its own, so it works with a repeating note from Logic's Step Sequencer or a Scripter generator.
-- Per-voice chance: each of the four voices gets a probability of sounding.
-- Real arpeggiator (only if Logic's own Arpeggiator in the MIDI FX slots is not enough): its own clock locked to the host tempo and transport; a separate chat of its own because of the extra stuck-note testing.
-- Idea, not built: put a Scripter generator (Markov or Euclidean) before Continuo in the MIDI FX slots for generative chord progressions; not yet tried in Logic.
+- Strum: the chord notes start a few milliseconds apart. Done outside the plugin for now with `tools/scripter/Continuo-Strum.js`
+  (a Scripter script placed after Continuo); a built-in version would need its own stuck-note testing.
+- Input scaling / mirror (the hardware's attenuverter): done outside the plugin with `tools/scripter/Continuo-Mirror.js`.
+
+## Ruled out (decided 2026-11-29; not to be built)
+
+Live re-voice of held chords, each voice on its own MIDI channel, fuller chords (9ths, 11ths, 13ths), a built-in arpeggiator (use Logic's
+own Arpeggiator after Continuo, which works well) and a mirror inside the plugin.
+
+## Scripter scripts
+
+`tools/scripter/` holds Logic Scripter scripts that work with Continuo (Mirror, Strum, Guard, and stuck-note-proof versions of the
+Markov melody and Euclidean rhythm generators). See `tools/scripter/README.md`.
 
 ## Left out
 
