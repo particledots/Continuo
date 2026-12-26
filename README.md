@@ -36,6 +36,57 @@ while a chord is held leaves it unchanged and nothing rings on after release; St
 bypass while held, then release, silences it, and a note played while bypassed passes through alone; removing the
 plugin while a chord is held left nothing sounding; settings survive save and reopen.
 
+## Presets
+
+24 ready-made settings for Logic, in `presets/`. They are ordinary preset files, so they load into the 0.3.0 you already
+have; nothing is rebuilt. **Status: checked by machine, not yet tried in Logic.**
+
+Install: unzip, open Terminal, type `bash` and a space, drag `Install-Continuo-Presets.command` into the window, press Return,
+then quit and reopen Logic. The presets go to `~/Library/Audio/Presets/particledots/Continuo`. Choose one from the preset menu
+at the top of Continuo's plugin window (not on the panel itself). A preset sets all 34 controls, user chords included.
+
+### Chords
+
+| Preset | What it does |
+|---|---|
+| Open Sevenths | The starting settings: C major, one key gives a seventh chord. |
+| Smooth C Major | Chords that move as little as possible from one to the next. |
+| Wide Dorian Wash | D Dorian with wide, open chords. |
+| Open Fifths Bass | Root and fifth only. Play low. |
+| Rootless Keys | 3rd, 5th and 7th: leave the root to a bass. |
+| Borrowed Colours | Notes as played; notes outside the key bring borrowed chords. |
+| Lydian Lift | F Lydian, drop 2, smooth: bright and floating. |
+| Harmonic Minor Drama | A harmonic minor, drop 2, smooth. |
+| Phrygian Dusk | E Phrygian, drop 3: dark and broad. |
+| Blues Colours | C Mixolydian; your playing snaps to the blues scale. |
+| Jazz Shells | Root, 3rd and 7th, smooth. Room for a melody. |
+| Suspended Clouds | A 7sus4 on every note, spread wide. |
+| Glass Add Nine | An add9 chord on every note, spread wide (uses user chord 3). |
+
+### Motion
+
+| Preset | What it does |
+|---|---|
+| Up And Down Line | One chord note per key press, up and back. |
+| Falling Line | One chord note per key press, from the top down. |
+| Wandering Notes | One random chord note per key press, smooth. |
+| Never The Same Twice | New inversion and voicing every press; 5th and 7th come and go. |
+| Raindrops | Sparse single notes with rests. Feed it repeated notes. |
+| Breathing Chords | Smooth chords whose upper notes come and go. |
+
+### With particledots
+
+| Preset | What it does |
+|---|---|
+| Canopy Chords for Clocked Tone | A minor, smooth. Clocked Tone preset Slow Canopy first. |
+| Cipher Changes for 8 Bit Cyfucked | Drop 2, an octave up. 8-Bit Cyfucked preset Bass Cipher first. |
+| Folded Steps for COMPLICATOR | One note at a time, upwards. COMPLICATOR preset Fold Pluck. |
+| Choir Chords for Fourarea | Drop 2. Fourarea preset Two Clocks, Voices 8. |
+| Swept Sevenths for DUAL APF | Spread chords. DUAL-APF preset Bar Sweep after the instrument. |
+
+`tools/presets/make_presets.py` writes the files; the build loads each one into the Audio Unit and reads every control back
+(`tools/presets/check_presets.swift`).
+
 ## Voice motion (0.3.0)
 
 Four additions, all off (or at 100 %) by default, so a new Continuo behaves exactly like 0.2.1 until you use them. They sit in a new
@@ -246,7 +297,8 @@ Global Fine Tune, Unison mode and the calibration trimmers.
 | `engine/` | The engine. Plain C++, no plugin code: modes, chords, voicings, note spelling, and the note handling (what was sent, shared notes, all-off). Reusable for later plugins. |
 | `plugin/` | The plugin wrapper: what Logic sees (an AU MIDI effect), the list of controls (`Parameters`), and the panel (`PluginEditor`, `Style`). |
 | `check/` | `ContinuoCheck`: a console program that tests the plugin layer without a host; `golden/` holds the control list and a saved state of 0.1.0 and of 0.2.0. |
-| `tools/install/` | The same installer as the other particledots plugins (unchanged). |
+| `tools/install/` | The same installer as the other particledots plugins (unchanged), and the preset installer. |
+| `presets/`, `tools/presets/` | The preset files, the script that writes them and the check that loads them. |
 | `.github/workflows/` | The automatic build. |
 
 ## Checks run on every push

@@ -140,6 +140,19 @@ jobs:
             exit 1
           fi
 
+      # Every preset is loaded into the built Audio Unit and every control read back.
+      - name: Check the presets against the built AU
+        run: |
+          set +e
+          swift tools/presets/check_presets.swift > presets.log 2>&1; code=$?
+          tail -n 20 presets.log
+          if [ $code -ne 0 ]; then
+            echo "::error::PRESETS: failed (exit code $code)"
+            grep -E "PRESET|error:" presets.log | head -10 | while IFS= read -r line; do echo "::error::PRESETS: $line"; done
+            exit 1
+          fi
+          echo "::notice::PRESETS: $(grep -h 'PRESET CHECK OK' presets.log)"
+
       # pluginval (Tracktion's open-source plugin validator) checks the AU and the VST3 the way hosts use them: loading,
       # parameters, saving and restoring state, different buffer sizes and sample rates. It never fails the build;
       # its verdict is written as annotations and as logs inside the package.
@@ -188,6 +201,12 @@ jobs:
           chmod +x Continuo-macOS/Install-Unofficial-Plugin.command
           printf '\nEASY INSTALL (Logic, Audio Unit): double-click Install-Unofficial-Plugin.command in this folder. It asks for your Mac password once.\n' >> Continuo-macOS/INSTALL.txt
           [ -x Continuo-macOS/Install-Unofficial-Plugin.command ] || { echo "::error::PACKAGE missing Install-Unofficial-Plugin.command"; exit 1; }
+          # Presets and their own installer (the plugin installer above is unchanged)
+          cp -R presets Continuo-macOS/
+          cp tools/install/Install-Continuo-Presets.command Continuo-macOS/
+          chmod +x Continuo-macOS/Install-Continuo-Presets.command
+          printf '\nPRESETS: in Terminal type bash and a space, drag Install-Continuo-Presets.command into the window, press Return.\n' >> Continuo-macOS/INSTALL.txt
+          echo "::notice::PACKAGE presets: $(find Continuo-macOS/presets -name '*.aupreset' | wc -l | tr -d ' ')"
           ditto -c -k --keepParent Continuo-macOS Continuo-macOS.zip
           ls -l Continuo-macOS Continuo-macOS.zip
           # Package contents are also written as annotations (readable through the API).

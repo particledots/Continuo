@@ -1,5 +1,11 @@
 # Changelog
 
+## Presets for 0.3.0 (2026-12-26; not yet tried in Logic)
+
+- 24 preset files in `presets/` (Chords, Motion, With particledots) with their own installer. No change to the plugin,
+  its version or its controls.
+- The build now loads every preset into the Audio Unit and reads every control back, and puts the presets in the download.
+
 ## 0.3.0 — voice motion (built and tested in Logic 2026-11-29)
 
 - Logic test result (Bryn, Intel Mac, macOS 12.7.8, Logic 10.7.8): every step worked: panel and header, Voice Step up and down,
