@@ -1,6 +1,6 @@
 # Changelog
 
-## Presets for 0.3.0 (2026-12-26; not yet tried in Logic)
+## Presets for 0.3.0 (2026-12-26; tried in Logic 2026-12-29: they work perfectly)
 
 - 24 preset files in `presets/` (Chords, Motion, With particledots) with their own installer. No change to the plugin,
   its version or its controls.

@@ -39,7 +39,7 @@ plugin while a chord is held left nothing sounding; settings survive save and re
 ## Presets
 
 24 ready-made settings for Logic, in `presets/`. They are ordinary preset files, so they load into the 0.3.0 you already
-have; nothing is rebuilt. **Status: checked by machine, not yet tried in Logic.**
+have; nothing is rebuilt. **Status: checked by machine, and tried in Logic by Bryn on 2026-12-29: "they work perfectly".**
 
 Install: unzip, open Terminal, type `bash` and a space, drag `Install-Continuo-Presets.command` into the window, press Return,
 then quit and reopen Logic. The presets go to `~/Library/Audio/Presets/particledots/Continuo`. Choose one from the preset menu
